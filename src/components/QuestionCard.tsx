@@ -561,7 +561,11 @@ export function QuestionCard({
                       <div className="bn-num mt-2.5 space-y-1.5 text-xs leading-relaxed">
                         <p className="text-slate-700 dark:text-slate-200">
                           <span className="font-bold text-slate-900 dark:text-white">
-                            পরিচিতি:{' '}
+                            {/বিসিএস-এ সঠিক উত্তর:|বিসিএস প্রশ্নে উল্লিখিত:|বিসিএস পরীক্ষায় অপশন হিসেবে এসেছে|অন্য কোনো বিসিএস/.test(
+                              opt.identity
+                            )
+                              ? 'বিসিএস তথ্য: '
+                              : 'পরিচিতি: '}
                           </span>
                           {opt.identity}
                         </p>
