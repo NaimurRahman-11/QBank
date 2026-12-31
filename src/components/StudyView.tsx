@@ -1,0 +1,606 @@
+import { useState, useMemo, useEffect } from 'react';
+import {
+  Search,
+  Eye,
+  EyeOff,
+  Grid3X3,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  X,
+  List,
+  Square,
+  BookMarked,
+} from 'lucide-react';
+import type {
+  DifficultyLevel,
+  Question,
+  SubjectKey,
+  UserProgressState,
+} from '../types/question';
+import { SUBJECTS, getDifficulty, getTrapIndex, toBanglaDigits } from '../data/exams';
+import { QuestionCard } from './QuestionCard';
+
+export type SortKey = 'number' | 'hardest' | 'trap' | 'skipped';
+export type StatusFilter =
+  | 'all'
+  | 'unread'
+  | 'unanswered'
+  | 'correct'
+  | 'wrong'
+  | 'bookmarked'
+  | 'repeated';
+
+interface StudyViewProps {
+  questions: Question[];
+  progress: UserProgressState;
+  initialSubject?: SubjectKey | 'all';
+  initialTopic?: string;
+  initialSort?: SortKey;
+  initialStatus?: StatusFilter;
+  initialRevealAll?: boolean;
+  initialFocusQuestion?: number | null;
+  onClearInitialFocus: () => void;
+  onSelectOption: (questionId: string, optionIndex: number, isCorrect: boolean) => void;
+  onToggleRead: (questionId: string) => void;
+  onMarkRead: (questionId: string) => void;
+  onClearAnswer: (questionId: string) => void;
+  onToggleBookmark: (questionId: string) => void;
+  onSaveNote: (questionId: string, text: string) => void;
+  onOpenFeedback: (question: Question) => void;
+}
+
+const PAGE_SIZE = 10;
+
+export function StudyView({
+  questions,
+  progress,
+  initialSubject = 'all',
+  initialTopic = '',
+  initialSort = 'number',
+  initialStatus = 'all',
+  initialRevealAll = false,
+  initialFocusQuestion = null,
+  onClearInitialFocus,
+  onSelectOption,
+  onToggleRead,
+  onMarkRead,
+  onClearAnswer,
+  onToggleBookmark,
+  onSaveNote,
+  onOpenFeedback,
+}: StudyViewProps) {
+  const [search, setSearch] = useState('');
+  const [subject, setSubject] = useState<SubjectKey | 'all'>(initialSubject);
+  const [topic, setTopic] = useState<string>(initialTopic);
+  const [difficulty, setDifficulty] = useState<DifficultyLevel | 'all'>('all');
+  const [status, setStatus] = useState<StatusFilter>(initialStatus);
+  const [sortBy, setSortBy] = useState<SortKey>(initialSort);
+  const [revealAll, setRevealAll] = useState(initialRevealAll);
+  const [layoutMode, setLayoutMode] = useState<'list' | 'single'>('list');
+  const [page, setPage] = useState(1);
+  const [singleIndex, setSingleIndex] = useState(0);
+  const [jumpOpen, setJumpOpen] = useState(false);
+
+  // Sync incoming navigation triggers
+  useEffect(() => {
+    setSubject(initialSubject);
+    setTopic(initialTopic);
+    setSortBy(initialSort);
+    setStatus(initialStatus);
+    setRevealAll(initialRevealAll);
+    setPage(1);
+    setSingleIndex(0);
+  }, [initialSubject, initialTopic, initialSort, initialStatus, initialRevealAll]);
+
+  const filtered = useMemo(() => {
+    const qLower = search.trim().toLowerCase();
+    const list = questions.filter((q) => {
+      if (subject !== 'all' && q.subject !== subject) return false;
+      if (topic && q.topic !== topic) return false;
+      if (difficulty !== 'all' && getDifficulty(q) !== difficulty) return false;
+
+      const ans = progress.answers[q.id];
+      const bookmarked = progress.bookmarks.includes(q.id);
+      const isRead = progress.readIds.includes(q.id);
+      if (status === 'unread' && isRead) return false;
+      if (status === 'unanswered' && ans !== undefined) return false;
+      if (status === 'correct' && !ans?.isCorrect) return false;
+      if (status === 'wrong' && (ans === undefined || ans.isCorrect)) return false;
+      if (status === 'bookmarked' && !bookmarked) return false;
+      if (status === 'repeated' && !(q.repeatedIn && q.repeatedIn.length > 1)) return false;
+
+      if (qLower) {
+        const hay = [
+          String(q.number),
+          toBanglaDigits(q.number),
+          q.question,
+          q.stem ?? '',
+          q.topic,
+          q.explanation,
+          ...q.options.map((o) => `${o.text} ${o.identity} ${o.reason}`),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(qLower)) return false;
+      }
+
+      return true;
+    });
+
+    if (sortBy === 'number') {
+      list.sort((a, b) => a.number - b.number);
+    } else if (sortBy === 'hardest') {
+      list.sort((a, b) => {
+        if (a.isCancelled !== b.isCancelled) return a.isCancelled ? 1 : -1;
+        return a.stats.correctPct - b.stats.correctPct;
+      });
+    } else if (sortBy === 'trap') {
+      list.sort((a, b) => getTrapIndex(b) - getTrapIndex(a));
+    } else if (sortBy === 'skipped') {
+      list.sort((a, b) => b.stats.skipPct - a.stats.skipPct);
+    }
+    return list;
+  }, [questions, search, subject, topic, difficulty, status, sortBy, progress]);
+
+  useEffect(() => {
+    if (initialFocusQuestion === null) return;
+    const idx = filtered.findIndex((q) => q.number === initialFocusQuestion);
+    if (idx >= 0) {
+      setPage(Math.floor(idx / PAGE_SIZE) + 1);
+      setSingleIndex(idx);
+      setTimeout(() => {
+        const el = document.getElementById(`question-${initialFocusQuestion}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    }
+    onClearInitialFocus();
+  }, [initialFocusQuestion, filtered, onClearInitialFocus]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visibleList =
+    layoutMode === 'single'
+      ? filtered.slice(singleIndex, singleIndex + 1)
+      : filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const resetFilters = () => {
+    setSearch('');
+    setSubject('all');
+    setTopic('');
+    setDifficulty('all');
+    setStatus('all');
+    setSortBy('number');
+    setPage(1);
+    setSingleIndex(0);
+  };
+
+  const hasActiveFilters =
+    search.trim() !== '' ||
+    subject !== 'all' ||
+    topic !== '' ||
+    difficulty !== 'all' ||
+    status !== 'all' ||
+    sortBy !== 'number';
+
+  const jumpToNumber = (num: number) => {
+    setSubject('all');
+    setTopic('');
+    setDifficulty('all');
+    setStatus('all');
+    setSearch('');
+    setSortBy('number');
+    const idx = questions.findIndex((q) => q.number === num);
+    if (idx >= 0) {
+      setPage(Math.floor(idx / PAGE_SIZE) + 1);
+      setSingleIndex(idx);
+      setJumpOpen(false);
+      setTimeout(() => {
+        document
+          .getElementById(`question-${num}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Active Chapter Banner */}
+      {topic && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0D6E5E]/30 bg-emerald-50/80 px-4 py-3 text-sm dark:border-emerald-700/60 dark:bg-emerald-950/35">
+          <div className="flex items-center gap-2 font-semibold text-[#0D6E5E] dark:text-emerald-300">
+            <BookMarked className="h-4 w-4" />
+            <span>অধ্যায়ভিত্তিক অনুশীলন: {topic}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTopic('')}
+            className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-200"
+          >
+            <X className="h-3.5 w-3.5" />
+            সব অধ্যায় দেখান
+          </button>
+        </div>
+      )}
+
+      {/* Filter Toolbar */}
+      <div className="surface-card rounded-2xl p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+                setSingleIndex(0);
+              }}
+              placeholder="প্রশ্ন, অপশন, টপিক বা নম্বর খুঁজুন..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-9 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#0D6E5E] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRevealAll((r) => !r)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                revealAll
+                  ? 'border-[#0D6E5E] bg-[#0D6E5E] text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-[#0D6E5E]/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+              }`}
+            >
+              {revealAll ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {revealAll ? 'সব বিশ্লেষণ খোলা' : 'সব বিশ্লেষণ দেখান'}
+            </button>
+
+            <div className="inline-flex overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setLayoutMode('list')}
+                title="তালিকা ভিউ"
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+                  layoutMode === 'list'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">তালিকা</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLayoutMode('single');
+                  setSingleIndex(0);
+                }}
+                title="একটি করে প্রশ্ন ভিউ"
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+                  layoutMode === 'single'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Square className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">ফোকাস</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setJumpOpen((o) => !o)}
+              className="bn-num inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#0D6E5E]/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <Grid3X3 className="h-3.5 w-3.5" />
+              ১–১০০
+            </button>
+          </div>
+        </div>
+
+        {/* Subject Pills */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setSubject('all');
+              setTopic('');
+              setPage(1);
+              setSingleIndex(0);
+            }}
+            className={`bn-num rounded-full px-3 py-1 text-xs font-semibold transition ${
+              subject === 'all'
+                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+            }`}
+          >
+            সব বিষয় ({toBanglaDigits(questions.length)})
+          </button>
+          {SUBJECTS.map((s) => {
+            const count = questions.filter((q) => q.subject === s.key).length;
+            const active = subject === s.key;
+            return (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => {
+                  setSubject(s.key);
+                  setTopic('');
+                  setPage(1);
+                  setSingleIndex(0);
+                }}
+                className={`bn-num rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  active
+                    ? 'text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+                style={active ? { backgroundColor: s.color } : undefined}
+              >
+                {s.nameBn.split(' ')[0]} ({toBanglaDigits(count)})
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Secondary Filter Selects */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
+            <select
+              value={difficulty}
+              onChange={(e) => {
+                setDifficulty(e.target.value as DifficultyLevel | 'all');
+                setPage(1);
+                setSingleIndex(0);
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-[#0D6E5E] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <option value="all">সব কাঠিন্য</option>
+              <option value="easy">সহজ (৭৫%+)</option>
+              <option value="medium">মাঝারি (৫৫–৭৪%)</option>
+              <option value="hard">কঠিন (&lt;৫৫%)</option>
+              <option value="disputed">বাতিল / বিতর্কিত</option>
+            </select>
+
+            <select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value as StatusFilter);
+                setPage(1);
+                setSingleIndex(0);
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-[#0D6E5E] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <option value="all">সব অবস্থা</option>
+              <option value="repeated">শুধু পুনরাবৃত্ত প্রশ্ন</option>
+              <option value="unread">পড়া বাকি আছে</option>
+              <option value="unanswered">অনুত্তরিত</option>
+              <option value="correct">সঠিক দিয়েছি</option>
+              <option value="wrong">ভুল দিয়েছি</option>
+              <option value="bookmarked">বুকমার্ক করা</option>
+            </select>
+
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value as SortKey);
+                setPage(1);
+                setSingleIndex(0);
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-[#0D6E5E] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <option value="number">ক্রম: প্রশ্ন ১–১০০</option>
+              <option value="trap">সর্বোচ্চ ফাঁদ আগে</option>
+              <option value="hardest">সবচেয়ে কঠিন আগে</option>
+              <option value="skipped">সবচেয়ে বেশি স্কিপ আগে</option>
+            </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="font-semibold text-rose-600 hover:underline dark:text-rose-400"
+              >
+                ফিল্টার রিসেট
+              </button>
+            )}
+          </div>
+
+          <span className="bn-num text-xs font-medium text-slate-600 dark:text-slate-400">
+            দেখানো হচ্ছে <strong>{toBanglaDigits(filtered.length)}</strong>টি প্রশ্ন
+          </span>
+        </div>
+
+        {/* Collapsible 1-100 Jump Palette */}
+        {jumpOpen && (
+          <div className="animate-panel-reveal mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>যে কোনো প্রশ্নে সরাসরি যেতে ক্লিক করুন:</span>
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> সঠিক
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> ভুল
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-blue-400" /> পড়া হয়েছে
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-purple-500" /> বাতিল
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-10 gap-1.5 sm:grid-cols-20">
+              {questions.map((q) => {
+                const ans = progress.answers[q.id];
+                const isRead = progress.readIds.includes(q.id);
+                let cls =
+                  'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300';
+                if (q.isCancelled) {
+                  cls = 'bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-200';
+                } else if (ans?.isCorrect) {
+                  cls = 'bg-emerald-500 text-white';
+                } else if (ans && !ans.isCorrect) {
+                  cls = 'bg-rose-500 text-white';
+                } else if (isRead) {
+                  cls = 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200';
+                }
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => jumpToNumber(q.number)}
+                    className={`bn-num h-7 rounded-md text-[11px] font-semibold transition hover:scale-105 ${cls}`}
+                  >
+                    {toBanglaDigits(q.number)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Questions List */}
+      {visibleList.length === 0 ? (
+        <div className="surface-card rounded-2xl p-12 text-center">
+          <p className="text-base font-semibold text-slate-800 dark:text-slate-100">
+            কোনো প্রশ্ন পাওয়া যায়নি
+          </p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            সার্চ বা ফিল্টার পরিবর্তন করে আবার চেষ্টা করুন।
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="mt-4 rounded-xl bg-[#0D6E5E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#095649]"
+          >
+            সব প্রশ্ন দেখুন
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {visibleList.map((q) => (
+            <QuestionCard
+              key={q.id}
+              question={q}
+              answer={progress.answers[q.id]}
+              isRead={progress.readIds.includes(q.id)}
+              isBookmarked={progress.bookmarks.includes(q.id)}
+              note={progress.notes[q.id] ?? ''}
+              feedback={progress.feedback.find((f) => f.questionId === q.id)}
+              forceReveal={revealAll}
+              onSelectOption={onSelectOption}
+              onToggleRead={onToggleRead}
+              onMarkRead={onMarkRead}
+              onClearAnswer={onClearAnswer}
+              onToggleBookmark={onToggleBookmark}
+              onSaveNote={onSaveNote}
+              onOpenFeedback={onOpenFeedback}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Pagination / Focus Nav */}
+      {filtered.length > 0 && (
+        <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+          {layoutMode === 'single' ? (
+            <>
+              <button
+                type="button"
+                disabled={singleIndex <= 0}
+                onClick={() => {
+                  setSingleIndex((i) => Math.max(0, i - 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                পূর্ববর্তী প্রশ্ন
+              </button>
+              <span className="bn-num text-xs font-semibold text-slate-600 dark:text-slate-300">
+                {toBanglaDigits(singleIndex + 1)} / {toBanglaDigits(filtered.length)}
+              </span>
+              <button
+                type="button"
+                disabled={singleIndex >= filtered.length - 1}
+                onClick={() => {
+                  setSingleIndex((i) => Math.min(filtered.length - 1, i + 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex items-center gap-1 rounded-xl bg-[#0D6E5E] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#095649] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                পরবর্তী প্রশ্ন
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="bn-num text-xs text-slate-600 dark:text-slate-400">
+                পৃষ্ঠা <strong>{toBanglaDigits(safePage)}</strong> /{' '}
+                {toBanglaDigits(totalPages)} ({toBanglaDigits((safePage - 1) * PAGE_SIZE + 1)}–
+                {toBanglaDigits(Math.min(safePage * PAGE_SIZE, filtered.length))})
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => {
+                    setPage((p) => Math.max(1, p - 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  আগের
+                </button>
+                <div className="hidden items-center gap-1 sm:flex">
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => {
+                        setPage(p);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className={`bn-num h-8 w-8 rounded-lg text-xs font-semibold transition ${
+                        p === safePage
+                          ? 'bg-[#0D6E5E] text-white'
+                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {toBanglaDigits(p)}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => {
+                    setPage((p) => Math.min(totalPages, p + 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+                >
+                  পরের
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

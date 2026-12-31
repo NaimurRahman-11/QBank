@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Noto Sans Bengali", "Inter", system-ui, -apple-system, sans-serif;
+  --font-en: "Inter", "Noto Sans Bengali", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Noto Sans Bengali", ui-monospace, SFMono-Regular, monospace;
+  --color-brand: #0D6E5E;
+  --color-brand-hover: #095649;
+  --color-brand-soft: #E6F4F1;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "kern" 1, "liga" 1;
+    line-height: 1.6;
+  }
+
+  body {
+    background-color: #F6F7F9;
+    color: #0F172A;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  .dark body {
+    background-color: #0D1217;
+    color: #E2E8F0;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+}
+
+.font-en {
+  font-family: var(--font-en);
+}
+
+.font-mono-math {
+  font-family: var(--font-mono);
+}
+
+/* Eye-soothing Bengali numerals: clearer spacing & gentle optical boost */
+.bn-num {
+  font-family: "Noto Sans Bengali", "Inter", sans-serif;
+  letter-spacing: 0.025em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+/* Keep tabular-nums clean and readable in Bengali without crowding */
+.tabular-nums {
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.48);
+}
+
+@keyframes panelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-panel-reveal {
+  animation: panelReveal 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.surface-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E5E9EF;
+}
+
+.dark .surface-card {
+  background-color: #151C24;
+  border: 1px solid #26313E;
+}
