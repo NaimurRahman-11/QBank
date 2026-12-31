@@ -6,6 +6,7 @@ import { useBcsBank } from './hooks/useBcsBank';
 import { useAuth } from './hooks/useAuth';
 import { toBanglaDigits } from './data/exams';
 import { Navbar, type AppTab } from './components/Navbar';
+import { LoginGate } from './components/LoginGate';
 import type { SortKey, StatusFilter } from './components/StudyView';
 
 // Lazy-loaded views for optimal bundle splitting & fast mobile startup
@@ -226,8 +227,31 @@ export default function App() {
 
   const activeStudyQuestions = customCollection ? customCollection.questions : editionQuestions;
 
+  // Loading session check — avoids flashing login screen to signed-in users
+  if (auth.authLoading) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-sm text-slate-600 dark:text-slate-300">
+        <Loader2 className="h-7 w-7 animate-spin text-[#0D6E5E]" />
+        <span>অ্যাকাউন্ট যাচাই করা হচ্ছে...</span>
+      </div>
+    );
+  }
+
+  // Strict auth gate: show NOTHING before login
+  if (!auth.currentUser) {
+    return (
+      <LoginGate
+        dark={dark}
+        onToggleDark={toggleDark}
+        onGoogleLogin={auth.signInWithGoogle}
+        onEmailLogin={auth.signInWithEmail}
+        onEmailSignUp={auth.signUpWithEmail}
+      />
+    );
+  }
+
   // Blocked user enforcement screen
-  if (auth.currentUser?.status === 'blocked' && activeTab !== 'admin') {
+  if (auth.currentUser.status === 'blocked') {
     return (
       <div className="flex min-h-screen items-center justify-center p-4">
         <div className="surface-card max-w-md rounded-2xl p-8 text-center shadow-lg">
@@ -362,7 +386,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'admin' && (
+          {activeTab === 'admin' && auth.currentUser.role === 'admin' && (
             <AdminPanel
               isSupabaseConfigured={auth.isSupabaseConfigured}
               currentUser={auth.currentUser}
@@ -376,6 +400,27 @@ export default function App() {
               onInviteUser={auth.inviteUser}
               onDeleteInvitation={auth.deleteInvitation}
             />
+          )}
+
+          {activeTab === 'admin' && auth.currentUser.role !== 'admin' && (
+            <div className="mx-auto max-w-md py-16 text-center">
+              <div className="surface-card rounded-2xl p-8">
+                <Ban className="mx-auto h-10 w-10 text-rose-500" />
+                <h1 className="mt-3 text-lg font-bold text-slate-900 dark:text-white">
+                  প্রবেশাধিকার নেই
+                </h1>
+                <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                  এই প্যানেলটি শুধুমাত্র অ্যাডমিনের জন্য সংরক্ষিত।
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigateTab('dashboard')}
+                  className="mt-5 rounded-xl bg-[#0D6E5E] px-4 py-2 text-xs font-bold text-white"
+                >
+                  ড্যাশবোর্ডে ফিরুন
+                </button>
+              </div>
+            </div>
           )}
         </Suspense>
       </main>

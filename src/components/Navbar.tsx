@@ -63,7 +63,7 @@ export function Navbar({
   onOpenAdmin,
   onOpenFeedback,
 }: NavbarProps) {
-  const showAdminBtn = !currentUser || currentUser.role === 'admin' || currentUser.role === 'moderator';
+  const showAdminBtn = currentUser?.role === 'admin';
 
   return (
     <>
