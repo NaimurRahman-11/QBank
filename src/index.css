@@ -36,6 +36,21 @@
   [role="button"] {
     cursor: pointer;
   }
+
+  /* Crisp, unmistakable cursor color on all mobile & desktop search/form inputs */
+  input,
+  textarea,
+  select {
+    caret-color: #0D6E5E;
+    color: #0F172A;
+  }
+
+  .dark input,
+  .dark textarea,
+  .dark select {
+    caret-color: #34D399;
+    color: #F1F5F9;
+  }
 }
 
 .font-en {

@@ -268,7 +268,7 @@ export function StudyView({
                 setSingleIndex(0);
               }}
               placeholder="প্রশ্ন, অপশন, টপিক বা নম্বর খুঁজুন..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-9 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#0D6E5E] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-9 text-base text-slate-900 caret-[#0D6E5E] placeholder:text-slate-400 focus:border-[#0D6E5E] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:caret-emerald-400"
             />
             {search && (
               <button

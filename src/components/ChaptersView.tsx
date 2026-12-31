@@ -6,6 +6,9 @@ import {
   ArrowRight,
   Search,
   Sparkles,
+  ChevronDown,
+  ChevronUp,
+  ChevronsUpDown,
 } from 'lucide-react';
 import type {
   GlobalChapterEntry,
@@ -33,100 +36,132 @@ export function ChaptersView({
   const [selectedSubject, setSelectedSubject] = useState<SubjectKey | 'all'>('all');
   const [search, setSearch] = useState('');
   const [onlyRepeats, setOnlyRepeats] = useState(false);
+  // By default only open Bangla so the page is calm, structured & easy to navigate!
+  const [expandedSubjects, setExpandedSubjects] = useState<SubjectKey[]>(['bangla']);
 
-  // Merge live user progress (readIds / wrong counts) onto the global chapter index
-  const chapters = useMemo(() => {
-    const source: GlobalChapterEntry[] =
-      globalChapters.length > 0
-        ? globalChapters
-        : (() => {
-            const m = new Map<string, GlobalChapterEntry>();
-            for (const q of editionQuestions) {
-              const k = `${q.subject}::${q.topic}`;
-              if (!m.has(k)) {
-                m.set(k, {
-                  subject: q.subject,
-                  topic: q.topic,
-                  totalCount: 0,
-                  repeatCount: 0,
-                  editions: [selectedEdition],
-                });
-              }
-              const e = m.get(k)!;
-              e.totalCount++;
-              if (q.repeatedIn && q.repeatedIn.length > 1) e.repeatCount++;
-            }
-            return [...m.values()];
-          })();
+  const allEntries: GlobalChapterEntry[] = useMemo(() => {
+    if (globalChapters.length > 0) return globalChapters;
+    const m = new Map<string, GlobalChapterEntry>();
+    for (const q of editionQuestions) {
+      const k = `${q.subject}::${q.topic}`;
+      if (!m.has(k)) {
+        m.set(k, {
+          subject: q.subject,
+          topic: q.topic,
+          totalCount: 0,
+          repeatCount: 0,
+          editions: [selectedEdition],
+        });
+      }
+      const e = m.get(k)!;
+      e.totalCount++;
+      if (q.repeatedIn && q.repeatedIn.length > 1) e.repeatCount++;
+    }
+    return [...m.values()];
+  }, [globalChapters, editionQuestions, selectedEdition]);
 
-    return source
-      .filter((c) => {
-        if (selectedSubject !== 'all' && c.subject !== selectedSubject) return false;
-        if (onlyRepeats && c.repeatCount === 0) return false;
-        if (search.trim()) {
-          const term = search.trim().toLowerCase();
-          return (
-            c.topic.toLowerCase().includes(term) ||
-            SUBJECT_MAP[c.subject].nameBn.toLowerCase().includes(term)
-          );
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        // Prioritize Charyapad match on search, else repeat richness + size
-        if (b.repeatCount !== a.repeatCount) return b.repeatCount - a.repeatCount;
-        return b.totalCount - a.totalCount;
-      });
-  }, [globalChapters, editionQuestions, selectedEdition, selectedSubject, search, onlyRepeats]);
+  // Group chapters cleanly under official BCS subjects
+  const subjectGroups = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return SUBJECTS.map((meta) => {
+      if (selectedSubject !== 'all' && meta.key !== selectedSubject) return null;
+      const items = allEntries
+        .filter((c) => {
+          if (c.subject !== meta.key) return false;
+          if (onlyRepeats && c.repeatCount === 0) return false;
+          if (term) {
+            return (
+              c.topic.toLowerCase().includes(term) ||
+              meta.nameBn.toLowerCase().includes(term) ||
+              meta.shortBn.toLowerCase().includes(term)
+            );
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          if (b.repeatCount !== a.repeatCount) return b.repeatCount - a.repeatCount;
+          return b.totalCount - a.totalCount;
+        });
 
-  const totalQs = globalChapters.reduce((s, c) => s + c.totalCount, 0) || editionQuestions.length;
-  const charyapadEntry = globalChapters.find((c) => c.topic.includes('চর্যাপদ'));
+      if (items.length === 0) return null;
+
+      const totalQuestions = items.reduce((s, c) => s + c.totalCount, 0);
+      const totalRepeats = items.reduce((s, c) => s + c.repeatCount, 0);
+      return { meta, items, totalQuestions, totalRepeats };
+    }).filter(Boolean) as {
+      meta: (typeof SUBJECTS)[number];
+      items: GlobalChapterEntry[];
+      totalQuestions: number;
+      totalRepeats: number;
+    }[];
+  }, [allEntries, search, selectedSubject, onlyRepeats]);
+
+  const toggleSubject = (key: SubjectKey) => {
+    setExpandedSubjects((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const allExpanded =
+    subjectGroups.length > 0 &&
+    subjectGroups.every((g) => expandedSubjects.includes(g.meta.key));
+
+  const toggleAllSubjects = () => {
+    if (allExpanded) {
+      setExpandedSubjects([]);
+    } else {
+      setExpandedSubjects(subjectGroups.map((g) => g.meta.key));
+    }
+  };
+
+  const totalQs = allEntries.reduce((s, c) => s + c.totalCount, 0);
+  const charyapadEntry = allEntries.find((c) => c.topic.includes('চর্যাপদ'));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Banner */}
-      <section className="surface-card rounded-2xl p-5 sm:p-6">
+      <section className="surface-card rounded-2xl p-4 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
               <Sparkles className="h-3.5 w-3.5" />
-              সকল বিসিএস (১০ম–৫০তম) মিলিয়ে অধ্যায়ভিত্তিক অনুশীলন
+              বিষয়ভিত্তিক সাজানো অধ্যায়সমূহ (১০ম–৫০তম বিসিএস)
             </div>
             <h1 className="mt-2.5 text-xl font-bold text-slate-900 sm:text-2xl dark:text-white">
-              যে অধ্যায় পড়েছেন, শুধু সেই অধ্যায়ের সব বিসিএস প্রশ্ন অনুশীলন করুন
+              বিষয় খুলে পছন্দের অধ্যায়ের সব বিসিএস প্রশ্ন অনুশীলন করুন
             </h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              যেমন: ‘চর্যাপদ’ পড়া শেষ হলে নিচের বাটনে ক্লিক করলেই ১৭তম থেকে ৫০তম বিসিএস পর্যন্ত সকল
-              চর্যাপদ সংক্রান্ত প্রশ্ন একসাথে খুলে যাবে!
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-400">
+              সবগুলো অধ্যায়কে ১০টি মূল বিষয়ের ভেতর সুন্দরভাবে সাজানো হয়েছে। কোনো বিষয় খুললেই তার সব
+              অধ্যায় ও পুনরাবৃত্ত প্রশ্ন সংখ্যা দেখা যাবে।
             </p>
             {charyapadEntry && (
               <button
                 type="button"
                 onClick={() => onPracticeGlobalChapter(charyapadEntry.subject, charyapadEntry.topic)}
-                className="bn-num mt-3 inline-flex items-center gap-2 rounded-xl bg-[#0D6E5E] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#095649]"
+                className="bn-num mt-3 inline-flex items-center gap-2 rounded-xl bg-[#0D6E5E] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#095649]"
               >
                 <BookMarked className="h-4 w-4" />
-                চর্যাপদ ও প্রাচীন যুগের সব প্রশ্ন ({toBanglaDigits(charyapadEntry.totalCount)}টি •{' '}
+                দ্রুত শুরু: চর্যাপদ ও প্রাচীন যুগ ({toBanglaDigits(charyapadEntry.totalCount)}টি •{' '}
                 {toBanglaDigits(charyapadEntry.editions.length)}টি বিসিএস) →
               </button>
             )}
           </div>
 
-          <div className="grid shrink-0 grid-cols-3 gap-2.5 text-center">
+          <div className="grid shrink-0 grid-cols-3 gap-2 text-center">
             <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900">
-              <p className="bn-num text-xl font-bold text-slate-900 dark:text-white">
-                {toBanglaDigits(globalChapters.length || chapters.length)}
+              <p className="bn-num text-lg font-bold text-slate-900 sm:text-xl dark:text-white">
+                {toBanglaDigits(allEntries.length)}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">মোট অধ্যায়</p>
             </div>
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 dark:border-emerald-800/60 dark:bg-emerald-950/30">
-              <p className="bn-num text-xl font-bold text-[#0D6E5E] dark:text-emerald-300">
+              <p className="bn-num text-lg font-bold text-[#0D6E5E] sm:text-xl dark:text-emerald-300">
                 {toBanglaDigits(totalQs)}
               </p>
               <p className="text-[11px] text-slate-600 dark:text-slate-400">মোট প্রশ্ন</p>
             </div>
             <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2.5 dark:border-blue-800/60 dark:bg-blue-950/30">
-              <p className="bn-num text-xl font-bold text-blue-700 dark:text-blue-300">
+              <p className="bn-num text-lg font-bold text-blue-700 sm:text-xl dark:text-blue-300">
                 {toBanglaDigits(progress.readIds.length)}
               </p>
               <p className="text-[11px] text-slate-600 dark:text-slate-400">পড়া হয়েছে</p>
@@ -134,8 +169,8 @@ export function ChaptersView({
           </div>
         </div>
 
-        {/* Search & Filter */}
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+        {/* Search & Controls */}
+        <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -144,25 +179,35 @@ export function ChaptersView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="অধ্যায় বা টপিক খুঁজুন (যেমন: চর্যাপদ, সংবিধান, মুক্তিযুদ্ধ, শেক্সপিয়র, সমাস)..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 focus:border-[#0D6E5E] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              placeholder="অধ্যায় বা টপিক খুঁজুন (যেমন: চর্যাপদ, সংবিধান, মুক্তিযুদ্ধ, সমাস)..."
+              className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#0D6E5E] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => setOnlyRepeats((v) => !v)}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-              onlyRepeats
-                ? 'border-amber-500 bg-amber-600 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-amber-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-            }`}
-          >
-            <Repeat className="h-3.5 w-3.5" />
-            শুধু পুনরাবৃত্ত অধ্যায়
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOnlyRepeats((v) => !v)}
+              className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition sm:flex-initial ${
+                onlyRepeats
+                  ? 'border-amber-500 bg-amber-600 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-amber-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+              }`}
+            >
+              <Repeat className="h-3.5 w-3.5" />
+              পুনরাবৃত্ত
+            </button>
+            <button
+              type="button"
+              onClick={toggleAllSubjects}
+              className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-[#0D6E5E]/40 sm:flex-initial dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <ChevronsUpDown className="h-3.5 w-3.5" />
+              {allExpanded ? 'সব বন্ধ' : 'সব খুলুন'}
+            </button>
+          </div>
         </div>
 
-        {/* Subject Pills */}
+        {/* Subject Filter Pills (single clean scrollable row on mobile!) */}
         <div className="no-scrollbar mt-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           <button
             type="button"
@@ -179,7 +224,12 @@ export function ChaptersView({
             <button
               key={s.key}
               type="button"
-              onClick={() => setSelectedSubject(s.key)}
+              onClick={() => {
+                setSelectedSubject(s.key);
+                if (!expandedSubjects.includes(s.key)) {
+                  setExpandedSubjects((prev) => [...prev, s.key]);
+                }
+              }}
               className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition sm:py-1 ${
                 selectedSubject === s.key
                   ? 'text-white'
@@ -193,8 +243,8 @@ export function ChaptersView({
         </div>
       </section>
 
-      {/* Global Chapter Grid */}
-      {chapters.length === 0 ? (
+      {/* SUBJECT-BASED ORGANIZED ACCORDIONS */}
+      {subjectGroups.length === 0 ? (
         <div className="surface-card rounded-2xl p-10 text-center">
           <AlertTriangle className="mx-auto h-7 w-7 text-amber-500" />
           <p className="mt-2 text-base font-semibold text-slate-800 dark:text-slate-100">
@@ -202,53 +252,101 @@ export function ChaptersView({
           </p>
         </div>
       ) : (
-        <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {chapters.slice(0, 90).map((c) => {
-            const sm = SUBJECT_MAP[c.subject];
-            const firstEd = c.editions[0];
-            const lastEd = c.editions[c.editions.length - 1];
+        <section className="space-y-3">
+          {subjectGroups.map(({ meta, items, totalQuestions, totalRepeats }) => {
+            const isOpen =
+              search.trim().length > 0 ||
+              selectedSubject !== 'all' ||
+              expandedSubjects.includes(meta.key);
+
             return (
               <div
-                key={`${c.subject}::${c.topic}`}
-                className="surface-card flex flex-col justify-between rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-[#0D6E5E]/40 hover:shadow-sm"
+                key={meta.key}
+                className="surface-card overflow-hidden rounded-2xl transition-shadow hover:shadow-xs"
               >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${sm.badgeClass}`}>
-                      {sm.shortBn}
-                    </span>
-                    {c.repeatCount > 0 && (
-                      <span className="bn-num inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                        <Repeat className="h-3 w-3" />
-                        {toBanglaDigits(c.repeatCount)}টি পুনরাবৃত্ত
-                      </span>
-                    )}
-                  </div>
-
-                  <h3 className="mt-2.5 flex items-start gap-2 text-base font-bold text-slate-900 dark:text-white">
-                    <BookMarked className="mt-0.5 h-4 w-4 shrink-0 text-[#0D6E5E] dark:text-emerald-400" />
-                    <span>{c.topic}</span>
-                  </h3>
-
-                  <div className="bn-num mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
-                      মোট {toBanglaDigits(c.totalCount)}টি প্রশ্ন
-                    </span>
-                    <span className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                      {toBanglaDigits(c.editions.length)}টি বিসিএস (
-                      {toBanglaDigits(firstEd)}–{toBanglaDigits(lastEd)})
-                    </span>
-                  </div>
-                </div>
-
+                {/* Accordion Subject Header */}
                 <button
                   type="button"
-                  onClick={() => onPracticeGlobalChapter(c.subject, c.topic)}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#0D6E5E]/30 bg-emerald-50/70 py-2 text-xs font-bold text-[#0D6E5E] transition hover:bg-[#0D6E5E] hover:text-white dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-700 dark:hover:text-white"
+                  onClick={() => toggleSubject(meta.key)}
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50/80 sm:px-5 sm:py-4 dark:hover:bg-slate-900/40"
                 >
-                  সব বিসিএস প্রশ্ন অনুশীলন করুন
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-xs"
+                      style={{ backgroundColor: meta.color }}
+                    >
+                      {meta.shortBn.charAt(0)}
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="truncate text-sm font-bold text-slate-900 sm:text-base dark:text-white">
+                        {meta.nameBn}
+                      </h2>
+                      <p className="bn-num mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span>{toBanglaDigits(items.length)}টি অধ্যায়</span>
+                        <span>•</span>
+                        <span>{toBanglaDigits(totalQuestions)}টি প্রশ্ন</span>
+                        {totalRepeats > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="font-semibold text-amber-700 dark:text-amber-400">
+                              পুনরাবৃত্ত {toBanglaDigits(totalRepeats)}টি
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2 text-slate-400">
+                    <span className="hidden text-xs font-medium sm:inline">
+                      {isOpen ? 'বন্ধ করুন' : 'দেখুন'}
+                    </span>
+                    {isOpen ? (
+                      <ChevronUp className="h-5 w-5" />
+                    ) : (
+                      <ChevronDown className="h-5 w-5" />
+                    )}
+                  </div>
                 </button>
+
+                {/* Chapters Inside Subject */}
+                {isOpen && (
+                  <div className="border-t border-slate-100 bg-slate-50/50 p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900/30">
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {items.map((c) => {
+                        const firstEd = c.editions[0];
+                        const lastEd = c.editions[c.editions.length - 1];
+                        return (
+                          <button
+                            key={`${c.subject}::${c.topic}`}
+                            type="button"
+                            onClick={() => onPracticeGlobalChapter(c.subject, c.topic)}
+                            className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#0D6E5E]/50 hover:shadow-xs dark:border-slate-800 dark:bg-[#151C24] dark:hover:border-emerald-600/60"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <h3 className="text-sm font-bold leading-snug text-slate-900 group-hover:text-[#0D6E5E] dark:text-white dark:group-hover:text-emerald-300">
+                                {c.topic}
+                              </h3>
+                              <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#0D6E5E] dark:group-hover:text-emerald-400" />
+                            </div>
+                            <div className="bn-num mt-2.5 flex flex-wrap items-center justify-between gap-1.5 text-[11.5px] text-slate-500 dark:text-slate-400">
+                              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                {toBanglaDigits(c.totalCount)}টি প্রশ্ন •{' '}
+                                {toBanglaDigits(firstEd)}–{toBanglaDigits(lastEd)}তম
+                              </span>
+                              {c.repeatCount > 0 && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                  <Repeat className="h-2.5 w-2.5" />
+                                  {toBanglaDigits(c.repeatCount)}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -257,3 +355,6 @@ export function ChaptersView({
     </div>
   );
 }
+
+// Keep reference lint-clean
+void SUBJECT_MAP;

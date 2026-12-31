@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T13:27:37.315Z",
+  "generatedAt": "2026-12-31T19:43:49.844Z",
   "totalEditions": 37,
   "totalQuestions": 5010,
   "totalWithExplanation": 944,
@@ -31,7 +31,8 @@
         "math": 16,
         "bangladesh": 18,
         "international": 17,
-        "science": 15
+        "science": 13,
+        "geography": 2
       }
     },
     {
@@ -50,14 +51,12 @@
       "pdfUrl": null,
       "subjectCounts": {
         "english": 14,
-        "math": 20,
-        "international": 21,
-        "bangla": 15,
-        "ethics": 1,
-        "bangladesh": 11,
-        "mental": 2,
-        "science": 14,
-        "geography": 1,
+        "math": 14,
+        "international": 32,
+        "bangla": 14,
+        "bangladesh": 17,
+        "mental": 1,
+        "science": 7,
         "computer": 1
       }
     },
@@ -76,13 +75,13 @@
       "analysisLevel": "smart",
       "pdfUrl": null,
       "subjectCounts": {
-        "bangla": 24,
-        "mental": 2,
-        "science": 12,
-        "english": 15,
-        "math": 23,
-        "international": 14,
-        "bangladesh": 9,
+        "international": 32,
+        "bangladesh": 17,
+        "bangla": 15,
+        "science": 5,
+        "english": 14,
+        "math": 15,
+        "mental": 1,
         "geography": 1
       }
     },
@@ -101,14 +100,13 @@
       "analysisLevel": "smart",
       "pdfUrl": null,
       "subjectCounts": {
-        "bangla": 27,
-        "international": 16,
+        "bangla": 18,
+        "international": 28,
         "science": 8,
-        "english": 18,
-        "math": 16,
-        "bangladesh": 12,
-        "mental": 2,
-        "geography": 1
+        "english": 16,
+        "math": 15,
+        "bangladesh": 14,
+        "mental": 1
       }
     },
     {
@@ -126,14 +124,12 @@
       "analysisLevel": "smart",
       "pdfUrl": null,
       "subjectCounts": {
-        "bangla": 23,
-        "mental": 2,
-        "english": 15,
-        "math": 12,
-        "international": 18,
-        "bangladesh": 17,
-        "science": 11,
-        "ethics": 1
+        "bangla": 18,
+        "international": 30,
+        "english": 13,
+        "math": 14,
+        "bangladesh": 19,
+        "science": 5
       }
     },
     {
@@ -151,12 +147,12 @@
       "analysisLevel": "smart",
       "pdfUrl": null,
       "subjectCounts": {
-        "bangla": 20,
-        "international": 14,
-        "english": 20,
-        "math": 20,
-        "bangladesh": 17,
-        "science": 9
+        "international": 29,
+        "bangla": 16,
+        "science": 8,
+        "english": 18,
+        "math": 10,
+        "bangladesh": 19
       }
     },
     {
@@ -174,14 +170,14 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/17th_bcs_question_solution_pdf_8fe1889525.pdf",
       "subjectCounts": {
-        "bangla": 15,
-        "science": 10,
-        "math": 21,
-        "bangladesh": 16,
-        "international": 22,
-        "english": 14,
+        "bangla": 14,
+        "international": 31,
+        "science": 5,
+        "bangladesh": 17,
+        "math": 19,
+        "english": 11,
         "mental": 1,
-        "geography": 1
+        "geography": 2
       }
     },
     {
@@ -200,15 +196,12 @@
       "pdfUrl": "https://web.livemcq.app/uploads/18th_bcs_question_solution_pdf_38491ba1c3.pdf",
       "subjectCounts": {
         "english": 18,
-        "math": 16,
-        "bangla": 21,
-        "international": 18,
-        "computer": 2,
-        "bangladesh": 5,
-        "science": 16,
-        "geography": 2,
-        "mental": 1,
-        "ethics": 1
+        "math": 10,
+        "bangla": 15,
+        "international": 35,
+        "computer": 1,
+        "bangladesh": 11,
+        "science": 10
       }
     },
     {
@@ -228,10 +221,9 @@
       "subjectCounts": {
         "geography": 1,
         "science": 5,
-        "bangladesh": 18,
-        "bangla": 9,
-        "math": 7,
-        "international": 9,
+        "bangladesh": 23,
+        "international": 16,
+        "bangla": 4,
         "computer": 1
       }
     },
@@ -250,15 +242,13 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/20th_bcs_question_solution_pdf_1f295b9913.pdf",
       "subjectCounts": {
-        "bangla": 20,
-        "mental": 3,
-        "science": 7,
-        "bangladesh": 19,
-        "international": 17,
-        "english": 19,
-        "math": 11,
+        "international": 30,
+        "bangla": 11,
+        "science": 6,
+        "bangladesh": 25,
+        "english": 18,
+        "math": 8,
         "computer": 1,
-        "geography": 2,
         "ethics": 1
       }
     },
@@ -277,14 +267,14 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/22th_bcs_question_solution_pdf_3f7055a3c2.pdf",
       "subjectCounts": {
-        "bangla": 21,
-        "science": 9,
-        "english": 20,
-        "international": 15,
-        "math": 11,
-        "bangladesh": 20,
+        "bangla": 14,
+        "international": 35,
+        "science": 4,
+        "english": 18,
+        "math": 8,
+        "bangladesh": 18,
         "ethics": 1,
-        "geography": 2
+        "geography": 1
       }
     },
     {
@@ -302,14 +292,13 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/24th_bcs_suspended_question_solution_pdf_970f6d696a.pdf",
       "subjectCounts": {
-        "math": 19,
-        "bangla": 18,
-        "science": 11,
-        "international": 17,
-        "english": 18,
-        "mental": 2,
-        "bangladesh": 14,
-        "computer": 1
+        "math": 12,
+        "bangla": 15,
+        "international": 37,
+        "science": 5,
+        "english": 17,
+        "mental": 1,
+        "bangladesh": 13
       }
     },
     {
@@ -327,15 +316,13 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/25th_bcs_question_solution_pdf_8e8e2505ad.pdf",
       "subjectCounts": {
-        "bangla": 16,
-        "bangladesh": 19,
-        "international": 18,
-        "math": 16,
-        "science": 8,
-        "computer": 1,
+        "bangla": 15,
+        "international": 26,
+        "math": 15,
+        "bangladesh": 20,
         "geography": 1,
-        "english": 19,
-        "mental": 1
+        "science": 4,
+        "english": 18
       }
     },
     {
@@ -353,14 +340,13 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/26th_bcs_question_solution_pdf_f08170103d.pdf",
       "subjectCounts": {
-        "english": 40,
-        "bangla": 36,
-        "international": 39,
-        "science": 18,
-        "bangladesh": 33,
-        "math": 31,
-        "geography": 2,
-        "mental": 1
+        "english": 36,
+        "bangla": 23,
+        "international": 68,
+        "science": 14,
+        "math": 23,
+        "bangladesh": 35,
+        "geography": 1
       }
     },
     {
@@ -378,14 +364,13 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/28th_bcs_question_solution_pdf_655f0d93b5.pdf",
       "subjectCounts": {
-        "bangla": 15,
-        "math": 16,
-        "international": 15,
-        "bangladesh": 6,
-        "science": 15,
-        "english": 30,
-        "computer": 2,
-        "geography": 1
+        "bangla": 18,
+        "international": 25,
+        "bangladesh": 7,
+        "science": 8,
+        "math": 14,
+        "english": 26,
+        "computer": 2
       }
     },
     {
@@ -403,14 +388,13 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/29th_bcs_question_solution_pdf_fc7a4dda1f.pdf",
       "subjectCounts": {
-        "math": 11,
-        "international": 20,
+        "math": 9,
+        "international": 31,
         "bangladesh": 14,
-        "english": 16,
+        "english": 15,
         "computer": 1,
-        "bangla": 28,
-        "science": 9,
-        "geography": 1
+        "bangla": 23,
+        "science": 7
       }
     },
     {
@@ -428,15 +412,14 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/30th_bcs_question_solution_pdf_9211bab958.pdf",
       "subjectCounts": {
-        "bangla": 19,
-        "science": 14,
-        "english": 18,
-        "math": 22,
-        "international": 14,
+        "bangla": 14,
+        "science": 11,
+        "international": 32,
+        "english": 17,
+        "math": 16,
         "computer": 1,
-        "bangladesh": 10,
-        "mental": 1,
-        "geography": 1
+        "bangladesh": 7,
+        "geography": 2
       }
     },
     {
@@ -454,13 +437,12 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/31th_bcs_question_solution_pdf_03536f21f8.pdf",
       "subjectCounts": {
-        "bangla": 14,
-        "international": 18,
-        "science": 15,
-        "mental": 1,
-        "bangladesh": 10,
-        "english": 19,
-        "math": 19,
+        "international": 31,
+        "bangla": 10,
+        "science": 10,
+        "bangladesh": 14,
+        "english": 15,
+        "math": 16,
         "computer": 2,
         "geography": 2
       }
@@ -480,15 +462,13 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/32th_bcs_question_solution_pdf_683820c599.pdf",
       "subjectCounts": {
-        "international": 17,
-        "bangladesh": 9,
-        "science": 14,
+        "international": 28,
+        "bangladesh": 11,
         "computer": 4,
-        "bangla": 16,
-        "math": 18,
-        "mental": 2,
-        "english": 19,
-        "ethics": 1
+        "science": 8,
+        "bangla": 13,
+        "math": 17,
+        "english": 19
       }
     },
     {
@@ -506,14 +486,13 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/33th_bcs_question_solution_pdf_d287c3bbce.pdf",
       "subjectCounts": {
-        "science": 11,
-        "bangla": 18,
-        "international": 15,
-        "math": 29,
+        "international": 33,
+        "science": 5,
+        "bangla": 14,
         "bangladesh": 12,
+        "math": 25,
         "computer": 1,
-        "english": 11,
-        "mental": 2
+        "english": 9
       }
     },
     {
@@ -531,14 +510,12 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/34_bcs_5ff28b4920.pdf",
       "subjectCounts": {
-        "international": 20,
-        "math": 20,
-        "science": 20,
-        "mental": 5,
-        "geography": 1,
-        "english": 8,
-        "bangladesh": 7,
-        "bangla": 17
+        "international": 35,
+        "math": 21,
+        "bangladesh": 9,
+        "science": 11,
+        "english": 4,
+        "bangla": 18
       }
     },
     {
@@ -556,16 +533,15 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/35_bcs_05a4dc08c0.pdf",
       "subjectCounts": {
-        "bangladesh": 26,
-        "international": 22,
-        "math": 31,
-        "bangla": 41,
-        "english": 31,
-        "science": 19,
-        "geography": 7,
-        "computer": 12,
+        "international": 63,
+        "bangladesh": 25,
+        "bangla": 25,
+        "english": 21,
+        "science": 15,
+        "geography": 8,
+        "computer": 7,
         "ethics": 6,
-        "mental": 5
+        "math": 30
       }
     },
     {
@@ -583,16 +559,16 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/36_bcs_question_solution_pdf_9b02831875.pdf",
       "subjectCounts": {
-        "math": 31,
+        "math": 20,
         "bangla": 36,
-        "science": 16,
-        "international": 31,
-        "bangladesh": 21,
-        "english": 35,
-        "mental": 4,
-        "computer": 8,
-        "geography": 8,
-        "ethics": 8
+        "science": 8,
+        "international": 57,
+        "english": 34,
+        "mental": 2,
+        "computer": 3,
+        "bangladesh": 24,
+        "geography": 7,
+        "ethics": 7
       }
     },
     {
@@ -610,16 +586,15 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/37th_bcs_question_solution_pdf_2c466e9d05.pdf",
       "subjectCounts": {
-        "computer": 12,
-        "math": 36,
-        "international": 23,
-        "mental": 3,
-        "science": 21,
-        "bangladesh": 22,
-        "bangla": 33,
-        "geography": 4,
-        "ethics": 9,
-        "english": 36
+        "computer": 9,
+        "math": 28,
+        "bangla": 26,
+        "international": 56,
+        "science": 13,
+        "bangladesh": 30,
+        "geography": 1,
+        "ethics": 5,
+        "english": 31
       }
     },
     {
@@ -637,16 +612,16 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/38th_bcs_question_solution_pdf_4c23d8ca5b.pdf",
       "subjectCounts": {
-        "bangla": 38,
-        "bangladesh": 19,
-        "international": 30,
-        "science": 20,
-        "english": 36,
-        "math": 32,
-        "mental": 5,
-        "computer": 8,
-        "ethics": 8,
-        "geography": 3
+        "international": 65,
+        "bangla": 29,
+        "bangladesh": 25,
+        "science": 11,
+        "english": 29,
+        "math": 24,
+        "mental": 3,
+        "computer": 6,
+        "geography": 2,
+        "ethics": 5
       }
     },
     {
@@ -664,14 +639,13 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/39th_bcs_question_solution_pdf_d95f09f5d4.pdf",
       "subjectCounts": {
-        "bangla": 20,
-        "bangladesh": 13,
-        "international": 12,
-        "science": 6,
-        "math": 27,
-        "english": 16,
-        "mental": 5,
-        "geography": 1
+        "bangla": 19,
+        "bangladesh": 17,
+        "international": 24,
+        "science": 4,
+        "math": 22,
+        "english": 13,
+        "mental": 1
       }
     },
     {
@@ -689,16 +663,15 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/40th_bcs_question_solution_pdf_bc1c0589f8.pdf",
       "subjectCounts": {
-        "science": 20,
-        "math": 26,
-        "geography": 4,
-        "bangladesh": 25,
-        "international": 34,
-        "bangla": 36,
-        "mental": 4,
-        "ethics": 8,
-        "english": 34,
-        "computer": 4
+        "science": 16,
+        "bangladesh": 30,
+        "geography": 2,
+        "international": 59,
+        "bangla": 26,
+        "ethics": 6,
+        "math": 19,
+        "english": 32,
+        "computer": 5
       }
     },
     {
@@ -716,16 +689,16 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/41th_bcs_question_solution_pdf_download_1d6c81b10b.pdf",
       "subjectCounts": {
-        "bangla": 32,
-        "international": 33,
-        "mental": 10,
-        "bangladesh": 26,
-        "math": 22,
-        "science": 19,
-        "english": 35,
-        "geography": 5,
-        "computer": 8,
-        "ethics": 9
+        "bangla": 27,
+        "international": 65,
+        "bangladesh": 29,
+        "science": 5,
+        "math": 25,
+        "english": 27,
+        "geography": 3,
+        "computer": 6,
+        "mental": 4,
+        "ethics": 8
       }
     },
     {
@@ -743,16 +716,15 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/42nd_bcs_question_solution_a3cc441a45.pdf",
       "subjectCounts": {
-        "english": 20,
-        "math": 15,
-        "bangla": 16,
-        "international": 18,
-        "bangladesh": 18,
-        "science": 4,
-        "geography": 2,
-        "mental": 2,
+        "english": 18,
+        "math": 13,
+        "bangla": 12,
+        "international": 23,
+        "bangladesh": 22,
+        "science": 6,
+        "mental": 1,
         "ethics": 2,
-        "computer": 1
+        "geography": 1
       }
     },
     {
@@ -770,16 +742,15 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/43_bcs_question_solution_pdf_ce67bd11ea.pdf",
       "subjectCounts": {
-        "bangla": 30,
-        "international": 37,
-        "bangladesh": 24,
-        "math": 26,
-        "science": 16,
-        "english": 37,
-        "mental": 4,
-        "computer": 12,
-        "ethics": 9,
-        "geography": 1
+        "bangla": 24,
+        "international": 69,
+        "science": 13,
+        "bangladesh": 28,
+        "english": 33,
+        "math": 15,
+        "computer": 8,
+        "mental": 1,
+        "ethics": 5
       }
     },
     {
@@ -797,16 +768,16 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/44_bcs_question_solution_pdf_6f26d14157.pdf",
       "subjectCounts": {
-        "bangla": 39,
-        "geography": 7,
-        "international": 32,
-        "science": 16,
-        "bangladesh": 22,
-        "english": 35,
-        "math": 30,
-        "computer": 7,
-        "mental": 4,
-        "ethics": 8
+        "bangla": 28,
+        "international": 67,
+        "science": 10,
+        "english": 33,
+        "math": 24,
+        "geography": 3,
+        "computer": 5,
+        "mental": 2,
+        "bangladesh": 26,
+        "ethics": 2
       }
     },
     {
@@ -824,16 +795,15 @@
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/45_bcs_question_solution_pdf_d9451ff751.pdf",
       "subjectCounts": {
-        "mental": 2,
-        "science": 24,
         "bangla": 31,
-        "international": 35,
-        "math": 24,
-        "english": 34,
-        "bangladesh": 23,
-        "computer": 10,
-        "geography": 4,
-        "ethics": 9
+        "international": 57,
+        "science": 13,
+        "english": 30,
+        "math": 20,
+        "bangladesh": 29,
+        "computer": 7,
+        "geography": 2,
+        "ethics": 7
       }
     },
     {
@@ -851,15 +821,16 @@
       "analysisLevel": "smart",
       "pdfUrl": null,
       "subjectCounts": {
-        "bangladesh": 22,
-        "bangla": 42,
-        "math": 36,
-        "science": 16,
-        "english": 36,
-        "international": 19,
-        "mental": 7,
-        "ethics": 9,
-        "computer": 11
+        "bangladesh": 31,
+        "bangla": 33,
+        "international": 46,
+        "science": 14,
+        "english": 34,
+        "math": 22,
+        "mental": 2,
+        "ethics": 4,
+        "computer": 10,
+        "geography": 2
       }
     },
     {
@@ -877,16 +848,16 @@
       "analysisLevel": "full",
       "pdfUrl": "https://web.livemcq.app/uploads/47th_bcs_preliminary_question_solution_pdf_12041e6aaa.pdf",
       "subjectCounts": {
-        "science": 26,
-        "bangla": 37,
-        "math": 19,
-        "mental": 6,
-        "english": 38,
-        "international": 19,
-        "bangladesh": 18,
-        "computer": 14,
-        "geography": 8,
-        "ethics": 7
+        "bangla": 26,
+        "science": 19,
+        "international": 43,
+        "bangladesh": 30,
+        "math": 17,
+        "english": 34,
+        "geography": 5,
+        "computer": 10,
+        "mental": 3,
+        "ethics": 5
       }
     },
     {
@@ -904,15 +875,14 @@
       "analysisLevel": "full",
       "pdfUrl": null,
       "subjectCounts": {
-        "bangla": 17,
+        "bangla": 16,
+        "international": 28,
+        "bangladesh": 17,
         "science": 6,
-        "international": 18,
-        "mental": 4,
-        "ethics": 3,
-        "bangladesh": 13,
-        "english": 116,
-        "math": 20,
-        "geography": 2
+        "english": 103,
+        "ethics": 1,
+        "math": 27,
+        "mental": 1
       }
     },
     {
@@ -930,16 +900,14 @@
       "analysisLevel": "full",
       "pdfUrl": null,
       "subjectCounts": {
-        "bangla": 18,
-        "science": 7,
-        "international": 12,
-        "math": 18,
-        "english": 21,
-        "bangladesh": 18,
-        "mental": 3,
-        "geography": 1,
-        "computer": 1,
-        "ethics": 1
+        "bangla": 15,
+        "science": 5,
+        "bangladesh": 21,
+        "international": 18,
+        "math": 22,
+        "english": 16,
+        "ethics": 1,
+        "mental": 2
       }
     },
     {
@@ -957,16 +925,16 @@
       "analysisLevel": "full",
       "pdfUrl": null,
       "subjectCounts": {
-        "bangla": 33,
-        "international": 26,
-        "science": 19,
-        "bangladesh": 17,
-        "math": 36,
-        "mental": 7,
-        "english": 28,
-        "computer": 14,
+        "bangla": 25,
+        "international": 54,
+        "bangladesh": 28,
+        "math": 29,
+        "english": 23,
+        "science": 8,
+        "mental": 1,
+        "computer": 11,
         "geography": 6,
-        "ethics": 11
+        "ethics": 12
       }
     }
   ]
