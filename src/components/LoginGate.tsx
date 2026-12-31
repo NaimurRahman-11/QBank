@@ -17,6 +17,7 @@ import {
 
 interface LoginGateProps {
   dark: boolean;
+  initialError?: string | null;
   onToggleDark: () => void;
   onGoogleLogin: () => Promise<{ error?: string }>;
   onEmailLogin: (email: string, password: string) => Promise<{ error?: string }>;
@@ -29,6 +30,7 @@ interface LoginGateProps {
 
 export function LoginGate({
   dark,
+  initialError = null,
   onToggleDark,
   onGoogleLogin,
   onEmailLogin,
@@ -39,7 +41,7 @@ export function LoginGate({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   const handleGoogle = async () => {

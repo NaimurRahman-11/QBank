@@ -117,6 +117,7 @@ export function useAuth(
 ) {
   const [currentUser, setCurrentUser] = useState<AppUserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [users, setUsers] = useState<AppUserProfile[]>([]);
   const [invitations, setInvitations] = useState<UserInvitation[]>([]);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
@@ -207,54 +208,164 @@ export function useAuth(
     if (!isSupabaseConfigured || !supabase) return;
     let active = true;
 
-    const loadSession = async (userId: string | null) => {
-      if (!userId) {
+    // Surface any OAuth error returned in the redirect URL
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const errDesc =
+        searchParams.get('error_description') ||
+        hashParams.get('error_description') ||
+        searchParams.get('error') ||
+        hashParams.get('error');
+      if (errDesc && active) {
+        setAuthError(decodeURIComponent(errDesc.replace(/\+/g, ' ')));
+      }
+    } catch {
+      // ignore URL parse errors
+    }
+
+    const buildFallbackProfile = (authUser: {
+      id: string;
+      email?: string | null;
+      phone?: string | null;
+      user_metadata?: Record<string, unknown>;
+      app_metadata?: Record<string, unknown>;
+      created_at?: string;
+    }): AppUserProfile => ({
+      id: authUser.id,
+      fullName: String(
+        authUser.user_metadata?.full_name ??
+          authUser.user_metadata?.name ??
+          authUser.email?.split('@')[0] ??
+          'পরীক্ষার্থী'
+      ),
+      email: authUser.email ?? null,
+      phone: authUser.phone ?? null,
+      avatarUrl: authUser.user_metadata?.avatar_url
+        ? String(authUser.user_metadata.avatar_url)
+        : null,
+      role: 'user',
+      status: 'active',
+      provider: authUser.app_metadata?.provider === 'google' ? 'google' : 'email',
+      questionsRead: 0,
+      questionsAttempted: 0,
+      accuracyPct: 0,
+      examsTaken: 0,
+      lastActiveAt: new Date().toISOString(),
+      createdAt: authUser.created_at ?? new Date().toISOString(),
+    });
+
+    const loadSession = async (
+      authUser: {
+        id: string;
+        email?: string | null;
+        phone?: string | null;
+        user_metadata?: Record<string, unknown>;
+        app_metadata?: Record<string, unknown>;
+        created_at?: string;
+      } | null
+    ) => {
+      if (!authUser) {
         if (active) {
           setCurrentUser(null);
           setAuthLoading(false);
         }
         return;
       }
-      const { data: profileRow } = await supabase!
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .single();
-      if (profileRow && active) {
-        const mapped = mapRowToProfile(profileRow);
-        setCurrentUser(mapped);
-        if (mapped.role === 'admin') {
-          await refreshAdminData();
+
+      // Immediately let the authenticated user into the homepage!
+      const fallback = buildFallbackProfile(authUser);
+      if (active) {
+        setAuthError(null);
+        setCurrentUser((prev) => (prev && prev.id === authUser.id ? prev : fallback));
+        setAuthLoading(false);
+      }
+
+      // Clean OAuth tokens / PKCE ?code= from URL once session is established
+      try {
+        const hasOAuthParams =
+          window.location.search.includes('code=') ||
+          window.location.hash.includes('access_token=');
+        if (hasOAuthParams) {
+          const cleanPath =
+            window.location.pathname === '/admin' ? '/admin' : '/';
+          window.history.replaceState({}, '', cleanPath);
         }
+      } catch {
+        // ignore
       }
-      const { data: progRow } = await supabase!
-        .from('user_progress')
-        .select('*')
-        .eq('user_id', userId)
-        .single();
-      if (progRow && onHydrateProgress && active) {
-        onHydrateProgress({
-          answers: progRow.answers ?? {},
-          readIds: progRow.read_ids ?? [],
-          bookmarks: progRow.bookmarks ?? [],
-          notes: progRow.notes ?? {},
-          feedback: progRow.feedback ?? [],
-          examHistory: progRow.exam_history ?? [],
-        });
+
+      // Hydrate profile from public.profiles (never block login if RLS/row is missing)
+      try {
+        const { data: profileRow, error: profileErr } = await supabase!
+          .from('profiles')
+          .select('*')
+          .eq('id', authUser.id)
+          .maybeSingle();
+
+        if (profileRow && active) {
+          const mapped = mapRowToProfile(profileRow);
+          setCurrentUser(mapped);
+          if (mapped.role === 'admin') {
+            refreshAdminData().catch(() => {});
+          }
+        } else if (!profileRow && !profileErr) {
+          // Row didn't exist yet (e.g. signed in before trigger ran) — try creating it
+          await supabase!.from('profiles').upsert({
+            id: authUser.id,
+            full_name: fallback.fullName,
+            email: fallback.email,
+            phone: fallback.phone,
+            avatar_url: fallback.avatarUrl,
+            provider: fallback.provider,
+          });
+        }
+      } catch {
+        // Keep fallback profile so user stays logged in smoothly
       }
-      if (active) setAuthLoading(false);
+
+      // Hydrate cloud progress silently
+      try {
+        const { data: progRow } = await supabase!
+          .from('user_progress')
+          .select('*')
+          .eq('user_id', authUser.id)
+          .maybeSingle();
+        if (progRow && onHydrateProgress && active) {
+          onHydrateProgress({
+            answers: progRow.answers ?? {},
+            readIds: progRow.read_ids ?? [],
+            bookmarks: progRow.bookmarks ?? [],
+            notes: progRow.notes ?? {},
+            feedback: progRow.feedback ?? [],
+            examHistory: progRow.exam_history ?? [],
+          });
+        }
+      } catch {
+        // Ignore progress hydration error — local progress remains intact
+      }
     };
 
-    supabase.auth.getSession().then(({ data }) => {
-      loadSession(data.session?.user?.id ?? null);
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      loadSession(session?.user ?? null);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      loadSession(session?.user?.id ?? null);
+    supabase.auth.getSession().then(({ data }) => {
+      // Only settle loading if we have a user OR there's no pending PKCE code exchange
+      const pendingCode = window.location.search.includes('code=');
+      if (data.session?.user || !pendingCode) {
+        loadSession(data.session?.user ?? null);
+      }
     });
+
+    // Safety timeout so loading spinner can never hang forever
+    const fallbackTimer = window.setTimeout(() => {
+      if (active) setAuthLoading(false);
+    }, 5000);
 
     return () => {
       active = false;
+      window.clearTimeout(fallbackTimer);
       sub.subscription.unsubscribe();
     };
   }, [refreshAdminData, onHydrateProgress]);
@@ -525,6 +636,7 @@ export function useAuth(
     isSupabaseConfigured,
     currentUser,
     authLoading,
+    authError,
     syncStatus,
     users,
     invitations,

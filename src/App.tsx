@@ -242,6 +242,7 @@ export default function App() {
     return (
       <LoginGate
         dark={dark}
+        initialError={auth.authError}
         onToggleDark={toggleDark}
         onGoogleLogin={auth.signInWithGoogle}
         onEmailLogin={auth.signInWithEmail}
