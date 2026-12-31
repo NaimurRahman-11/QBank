@@ -8,7 +8,9 @@ import {
   Sun,
   MessageSquarePlus,
   Layers,
+  ChevronDown,
 } from 'lucide-react';
+import type { BcsEditionMeta } from '../types/question';
 import { toBanglaDigits } from '../data/exams';
 
 export type AppTab = 'dashboard' | 'chapters' | 'study' | 'exam' | 'saved';
@@ -16,6 +18,9 @@ export type AppTab = 'dashboard' | 'chapters' | 'study' | 'exam' | 'saved';
 interface NavbarProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
+  editions: BcsEditionMeta[];
+  selectedEdition: number;
+  onSelectEdition: (num: number) => void;
   dark: boolean;
   onToggleDark: () => void;
   bookmarkCount: number;
@@ -34,6 +39,9 @@ const NAV_ITEMS: { key: AppTab; labelBn: string; icon: typeof LayoutDashboard }[
 export function Navbar({
   activeTab,
   onTabChange,
+  editions,
+  selectedEdition,
+  onSelectEdition,
   dark,
   onToggleDark,
   bookmarkCount,
@@ -42,30 +50,48 @@ export function Navbar({
 }: NavbarProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/92 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0D1217]/92">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        {/* Brand */}
-        <button
-          type="button"
-          onClick={() => onTabChange('dashboard')}
-          className="flex items-center gap-2.5 text-left transition-opacity hover:opacity-85"
-        >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D6E5E] to-[#11998E] text-white shadow-sm">
-            <Layers className="h-5 w-5" />
-          </div>
-          <div className="leading-tight">
-            <div className="flex items-center gap-2">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
+        {/* Brand + Edition Switcher */}
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onTabChange('dashboard')}
+            className="flex items-center gap-2 text-left transition-opacity hover:opacity-85"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D6E5E] to-[#11998E] text-white shadow-sm">
+              <Layers className="h-5 w-5" />
+            </div>
+            <div className="hidden leading-tight sm:block">
               <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                 প্রশ্নল্যাব
               </span>
-              <span className="hidden rounded-md bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 sm:inline-block dark:bg-emerald-900/50 dark:text-emerald-200">
-                ১০ম বিসিএস
-              </span>
+              <p className="bn-num text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                ১০ম–৫০তম বিসিএস ব্যাংক
+              </p>
             </div>
-            <p className="hidden text-[11px] font-medium text-slate-500 sm:block dark:text-slate-400">
-              প্রতিটি অপশনের গভীর বাংলা বিশ্লেষণ
-            </p>
+          </button>
+
+          {/* Compact BCS Edition Switcher */}
+          <div className="relative">
+            <select
+              aria-label="বিসিএস সংস্করণ নির্বাচন করুন"
+              value={selectedEdition}
+              onChange={(e) => onSelectEdition(Number(e.target.value))}
+              className="bn-num appearance-none rounded-lg border border-emerald-200 bg-emerald-50/90 py-1.5 pl-2.5 pr-7 text-xs font-bold text-[#0D6E5E] focus:border-[#0D6E5E] focus:outline-none dark:border-emerald-700/70 dark:bg-emerald-950/50 dark:text-emerald-200"
+            >
+              {editions.length > 0 ? (
+                editions.map((ed) => (
+                  <option key={ed.id} value={ed.number}>
+                    {ed.labelBn} ({toBanglaDigits(ed.questionCount)})
+                  </option>
+                ))
+              ) : (
+                <option value={10}>১০ম বিসিএস (১০০)</option>
+              )}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#0D6E5E] dark:text-emerald-300" />
           </div>
-        </button>
+        </div>
 
         {/* Desktop Nav */}
         <nav className="hidden items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1 lg:flex dark:border-slate-800 dark:bg-slate-900/80">
@@ -95,7 +121,7 @@ export function Navbar({
         </nav>
 
         {/* Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={onOpenFeedback}

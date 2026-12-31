@@ -34,10 +34,14 @@ import {
   getTrapIndex,
   toBanglaDigits,
 } from '../data/exams';
+import type { BcsEditionMeta, BcsManifest } from '../types/question';
 
 interface DashboardViewProps {
   questions: Question[];
+  currentEditionMeta: BcsEditionMeta | null;
+  manifest: BcsManifest | null;
   progress: UserProgressState;
+  onSelectEdition: (num: number, openStudy?: boolean) => void;
   onJumpToStudy: (opts?: {
     subject?: SubjectKey | 'all';
     topic?: string;
@@ -46,14 +50,19 @@ interface DashboardViewProps {
     status?: 'all' | 'unanswered' | 'correct' | 'wrong' | 'bookmarked' | 'repeated';
     revealAll?: boolean;
   }) => void;
+  onOpenAllRepeats: () => void;
   onOpenChapters: () => void;
   onStartExam: () => void;
 }
 
 export function DashboardView({
   questions,
+  currentEditionMeta,
+  manifest,
   progress,
+  onSelectEdition,
   onJumpToStudy,
+  onOpenAllRepeats,
   onOpenChapters,
   onStartExam,
 }: DashboardViewProps) {
@@ -117,7 +126,7 @@ export function DashboardView({
 
     return {
       key: s.key,
-      name: s.nameBn.split(' ')[0],
+      name: s.shortBn,
       nameBn: s.nameBn,
       count: qs.length,
       avgLive,
@@ -164,11 +173,12 @@ export function DashboardView({
               <span>আমাদের বিশেষত্ব: প্রতিটি প্রশ্নের ৪টি অপশনেরই গভীর বাংলা বিশ্লেষণ</span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-              ১০ম বিসিএস প্রিলিমিনারি প্রশ্ন ব্যাংক ও স্মার্ট বিশ্লেষণ
+              {currentEditionMeta ? currentEditionMeta.labelBn : '১০ম বিসিএস'} প্রিলিমিনারি প্রশ্ন ব্যাংক ও স্মার্ট বিশ্লেষণ
             </h1>
             <p className="text-sm leading-relaxed text-emerald-50/90 sm:text-base">
-              ১০০টি আসল প্রশ্ন, পরীক্ষার্থীদের প্রকৃত পরিসংখ্যান, অধ্যায়ভিত্তিক অনুশীলন, পুনরাবৃত্ত প্রশ্নের
-              তালিকা এবং নিয়মিত ভুল হওয়া অধ্যায় রিভিশনের স্মার্ট পরামর্শ—সব এক প্ল্যাটফর্মে।
+              {manifest
+                ? `১০ম থেকে ৫০তম বিসিএস-এর মোট ${toBanglaDigits(manifest.totalEditions)}টি পরীক্ষার ${toBanglaDigits(manifest.totalQuestions)}টি প্রশ্ন, ${toBanglaDigits(manifest.totalRepeatedQuestions)}টি স্বয়ংক্রিয়ভাবে শনাক্তকৃত পুনরাবৃত্ত প্রশ্ন এবং অধ্যায়ভিত্তিক রিভিশন—সব এক প্ল্যাটফর্মে।`
+                : '১০০টি আসল প্রশ্ন, পরীক্ষার্থীদের প্রকৃত পরিসংখ্যান, অধ্যায়ভিত্তিক অনুশীলন ও স্মার্ট রিভিশন—সব এক প্ল্যাটফর্মে।'}
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <button
@@ -201,25 +211,31 @@ export function DashboardView({
           {/* Mini highlight card */}
           <div className="grid shrink-0 grid-cols-2 gap-3 rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm sm:min-w-[270px]">
             <div>
-              <p className="text-xs text-emerald-100/80">মোট প্রশ্ন</p>
-              <p className="bn-num text-2xl font-bold">{toBanglaDigits(questions.length)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-emerald-100/80">বিশ্লেষিত অপশন</p>
+              <p className="text-xs text-emerald-100/80">মোট প্রশ্ন (১০ম–৫০তম)</p>
               <p className="bn-num text-2xl font-bold">
-                {toBanglaDigits(questions.length * 4)}
+                {toBanglaDigits(manifest?.totalQuestions ?? questions.length)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-emerald-100/80">প্রমাণিত পুনরাবৃত্ত</p>
-              <p className="bn-num text-base font-bold text-amber-200">
-                {toBanglaDigits(verifiedRepeats.length)}টি প্রশ্ন
+              <p className="text-xs text-emerald-100/80">মোট বিসিএস সংস্করণ</p>
+              <p className="bn-num text-2xl font-bold">
+                {toBanglaDigits(manifest?.totalEditions ?? 1)}টি
               </p>
             </div>
             <div>
-              <p className="text-xs text-emerald-100/80">বাতিলকৃত প্রশ্ন</p>
+              <p className="text-xs text-emerald-100/80">পুনরাবৃত্ত প্রশ্ন</p>
+              <button
+                type="button"
+                onClick={onOpenAllRepeats}
+                className="bn-num text-left text-base font-bold text-amber-200 underline decoration-amber-300/60 underline-offset-2 hover:text-white"
+              >
+                {toBanglaDigits(manifest?.totalRepeatedQuestions ?? verifiedRepeats.length)}টি প্রশ্ন
+              </button>
+            </div>
+            <div>
+              <p className="text-xs text-emerald-100/80">বর্তমান সংস্করণ</p>
               <p className="bn-num text-base font-semibold">
-                {toBanglaDigits(cancelledCount)}টি (৯, ৭৯)
+                {toBanglaDigits(questions.length)}টি • বাতিল {toBanglaDigits(cancelledCount)}
               </p>
             </div>
           </div>
@@ -622,7 +638,7 @@ export function DashboardView({
                         প্রশ্ন {toBanglaDigits(q.number)}
                       </span>
                       <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${sm.badgeClass}`}>
-                        {sm.nameBn.split(' ')[0]}
+                        {sm.shortBn}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
                         {q.topic}
@@ -670,7 +686,7 @@ export function DashboardView({
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="bn-num font-bold text-slate-900 dark:text-white">
-                    প্রশ্ন {toBanglaDigits(q.number)} ({SUBJECT_MAP[q.subject].nameBn.split(' ')[0]})
+                    প্রশ্ন {toBanglaDigits(q.number)} ({SUBJECT_MAP[q.subject].shortBn})
                   </span>
                   <span className="bn-num rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
                     স্কিপ {toBanglaDigits(q.stats.skipPct)}%
@@ -686,6 +702,76 @@ export function DashboardView({
       </section>
 
       {/* Scalability Roadmap */}
+      {manifest && manifest.editions.length > 0 && (
+        <section className="surface-card rounded-2xl p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                <Layers className="h-4 w-4 text-[#0D6E5E] dark:text-emerald-400" />
+                সকল বিসিএস প্রিলিমিনারি আর্কাইভ (১০ম–৫০তম বিসিএস)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                যেকোনো বিসিএস-এ ক্লিক করে সরাসরি অনুশীলন করুন (১৬, ২১, ২৩ ও ২৭তম বাদে বাকি ৩৭টি সংস্করণ সংযুক্ত)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenAllRepeats}
+              className="bn-num rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-200"
+            >
+              সব পুনরাবৃত্ত প্রশ্ন ({toBanglaDigits(manifest.totalRepeatedQuestions)}) →
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+            {manifest.editions.map((ed) => {
+              const isCurrent = currentEditionMeta?.number === ed.number;
+              return (
+                <button
+                  key={ed.id}
+                  type="button"
+                  onClick={() => onSelectEdition(ed.number, true)}
+                  className={`rounded-xl border p-2.5 text-left transition hover:-translate-y-0.5 hover:shadow-xs ${
+                    isCurrent
+                      ? 'border-[#0D6E5E] bg-emerald-50 ring-1 ring-[#0D6E5E]/20 dark:border-emerald-500 dark:bg-emerald-950/40'
+                      : 'border-slate-200 bg-slate-50/60 hover:border-[#0D6E5E]/50 dark:border-slate-800 dark:bg-slate-900/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="bn-num text-xs font-bold text-slate-900 dark:text-white">
+                      {ed.labelShortBn}
+                    </span>
+                    {ed.analysisLevel === 'curated' ? (
+                      <span className="h-2 w-2 rounded-full bg-[#0D6E5E]" title="হাতে তৈরি ৪-অপশন গভীর বিশ্লেষণ" />
+                    ) : ed.analysisLevel === 'full' ? (
+                      <span className="h-2 w-2 rounded-full bg-blue-500" title="পূর্ণ LiveMCQ বাংলা ব্যাখ্যাসহ" />
+                    ) : null}
+                  </div>
+                  <p className="bn-num mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                    {toBanglaDigits(ed.questionCount)}টি • {ed.year.split(' ')[0]}
+                  </p>
+                  {ed.repeatCount > 0 && (
+                    <p className="bn-num mt-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                      পুনরাবৃত্ত {toBanglaDigits(ed.repeatCount)}
+                    </p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[#0D6E5E]" /> গভীর ৪-অপশন বিশ্লেষণ (১০ম বিসিএস)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-blue-500" /> পূর্ণ LiveMCQ বাংলা ব্যাখ্যাসহ (৪৭–৫০তম)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-600" /> স্মার্ট অপশন কার্ড ও পরিসংখ্যান
+            </span>
+          </div>
+        </section>
+      )}
+
       <section className="surface-card rounded-2xl p-5">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
@@ -714,7 +800,7 @@ export function DashboardView({
                 </span>
                 {ed.status === 'active' ? (
                   <span className="bn-num rounded-full bg-[#0D6E5E] px-2 py-0.5 text-[10px] font-semibold text-white">
-                    সক্রিয় ({toBanglaDigits(100)}/{toBanglaDigits(100)})
+                    সক্রিয় ({toBanglaDigits(manifest?.totalQuestions ?? 5108)}টি)
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400">

@@ -1,10 +1,14 @@
 export type SubjectKey =
-  | 'english'
   | 'bangla'
-  | 'math'
+  | 'english'
   | 'bangladesh'
   | 'international'
-  | 'science';
+  | 'math'
+  | 'mental'
+  | 'science'
+  | 'computer'
+  | 'geography'
+  | 'ethics';
 
 export type DifficultyLevel = 'easy' | 'medium' | 'hard' | 'disputed';
 
@@ -14,11 +18,8 @@ export interface OptionAnalysis {
   label: 'ক' | 'খ' | 'গ' | 'ঘ';
   text: string;
   verdict: OptionVerdict;
-  /** What this option actually is, means, or refers to */
   identity: string;
-  /** Why it is right or why it is wrong in this question */
   reason: string;
-  /** Extra high-yield exam fact about this option (often tested in later BCS!) */
   extraFact?: string;
 }
 
@@ -35,45 +36,70 @@ export interface Question {
   subject: SubjectKey;
   topic: string;
   question: string;
-  /** Optional secondary line (e.g., sentence stem / context) */
   stem?: string;
-  /** Optional custom diagram key (e.g. 'triangle-q39') */
   diagramId?: 'triangle-q39';
-  /** Index 0–3, or -1 if officially cancelled/disputed */
   correctIndex: number;
-  /** True if officially cancelled by PSC/LiveMCQ or has no single valid option */
   isCancelled?: boolean;
-  /** Optional short badge for disputed/updated historical questions */
   statusNote?: string;
   options: [OptionAnalysis, OptionAnalysis, OptionAnalysis, OptionAnalysis];
-  /** Core explanation of the correct answer */
   explanation: string;
-  /** Quick shortcut, formula, or memory mnemonic */
   shortcut?: string;
-  /** Deeper question-level insight: trends, historical updates, exam trap note */
   questionAnalysis: string;
-  /** Repeat frequency indicator for BCS/Bank/Govt exams */
   repeatRisk: 'high' | 'medium' | 'low';
-  /** Verified BCS editions where this question appeared (including 10th BCS) */
   repeatedIn?: string[];
-  /** Short Bengali context note on repetition / exam importance */
   repeatNote?: string;
-  /** Real LiveMCQ candidate statistics */
   stats: LiveMcqStats;
-  /** Optional note if LiveMCQ PDF had a typo or updated option */
   sourceNote?: string;
+  /** 'curated' = 10th BCS handcrafted deep 4-option analysis; 'full' = LiveMCQ authentic explanation; 'smart' = cross-BCS smart card */
+  analysisDepth?: 'curated' | 'full' | 'smart';
 }
 
 export interface SubjectMeta {
   key: SubjectKey;
   nameBn: string;
   nameEn: string;
+  shortBn: string;
   shortEn: string;
   color: string;
   bgClass: string;
   textClass: string;
   borderClass: string;
   badgeClass: string;
+}
+
+export interface BcsEditionMeta {
+  id: string;
+  number: number;
+  labelBn: string;
+  labelShortBn: string;
+  year: string;
+  isSpecial: boolean;
+  questionCount: number;
+  cancelledCount: number;
+  avgCorrectPct: number;
+  repeatCount: number;
+  withExplanationCount: number;
+  analysisLevel: 'curated' | 'full' | 'smart';
+  pdfUrl: string | null;
+  subjectCounts: Partial<Record<SubjectKey, number>>;
+}
+
+export interface BcsManifest {
+  generatedAt: string;
+  totalEditions: number;
+  totalQuestions: number;
+  totalWithExplanation: number;
+  totalRepeatedQuestions: number;
+  missingEditions: number[];
+  editions: BcsEditionMeta[];
+}
+
+export interface GlobalChapterEntry {
+  subject: SubjectKey;
+  topic: string;
+  totalCount: number;
+  repeatCount: number;
+  editions: number[];
 }
 
 export interface ExamEdition {

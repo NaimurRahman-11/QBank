@@ -21,6 +21,7 @@ import {
 import type { OptionVerdict, Question, QuestionFeedback, UserAnswerRecord } from '../types/question';
 import {
   SUBJECT_MAP,
+  examIdToLabelBn,
   getDifficulty,
   getDifficultyLabel,
   getTrapIndex,
@@ -148,8 +149,11 @@ export function QuestionCard({
           <span className="bn-num inline-flex h-6 min-w-[2.25rem] items-center justify-center rounded-lg bg-slate-900 px-2 text-xs font-bold text-white dark:bg-slate-700">
             {toBanglaDigits(question.number)}
           </span>
+          <span className="bn-num rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+            {examIdToLabelBn(question.examId)}
+          </span>
           <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${sm.badgeClass}`}>
-            {sm.nameBn}
+            {sm.shortBn}
           </span>
           <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
             {question.topic}
@@ -461,7 +465,11 @@ export function QuestionCard({
 
             {/* Core Explanation & Shortcut */}
             <div className="grid gap-3 md:grid-cols-3">
-              <div className="rounded-xl border border-emerald-200/90 bg-emerald-50/50 p-4 md:col-span-2 dark:border-emerald-800/60 dark:bg-emerald-950/20">
+              <div
+                className={`rounded-xl border border-emerald-200/90 bg-emerald-50/50 p-4 dark:border-emerald-800/60 dark:bg-emerald-950/20 ${
+                  question.shortcut ? 'md:col-span-2' : 'md:col-span-3'
+                }`}
+              >
                 <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#0D6E5E] dark:text-emerald-300">
                   <BookOpen className="h-4 w-4" />
                   মূল ব্যাখ্যা
@@ -499,13 +507,25 @@ export function QuestionCard({
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                  <span className="inline-flex h-5 items-center rounded bg-[#0D6E5E] px-2 text-[10px] font-bold text-white">
-                    বিশেষ বৈশিষ্ট্য
+                  <span
+                    className={`inline-flex h-5 items-center rounded px-2 text-[10px] font-bold text-white ${
+                      question.analysisDepth === 'curated'
+                        ? 'bg-[#0D6E5E]'
+                        : question.analysisDepth === 'full'
+                        ? 'bg-blue-600'
+                        : 'bg-slate-600'
+                    }`}
+                  >
+                    {question.analysisDepth === 'curated'
+                      ? 'গভীর ৪-অপশন বিশ্লেষণ'
+                      : question.analysisDepth === 'full'
+                      ? 'ব্যাখ্যাসহ অপশন কার্ড'
+                      : 'স্মার্ট অপশন কার্ড'}
                   </span>
-                  প্রতিটি অপশনের গভীর বিশ্লেষণ
+                  প্রতিটি অপশনের বিশ্লেষণ
                 </h4>
                 <span className="text-[11.5px] text-slate-600 dark:text-slate-400">
-                  কেন সঠিক, কেন ভুল এবং প্রতিটি অপশন থেকে সম্ভাব্য বাড়তি প্রশ্ন
+                  কেন সঠিক, কেন ভুল এবং প্রাসঙ্গিক তথ্য
                 </span>
               </div>
 

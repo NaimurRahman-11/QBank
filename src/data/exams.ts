@@ -1,21 +1,17 @@
-import type { ExamEdition, Question, DifficultyLevel, SubjectKey, SubjectMeta } from '../types/question';
+import type {
+  ExamEdition,
+  Question,
+  DifficultyLevel,
+  SubjectKey,
+  SubjectMeta,
+} from '../types/question';
 
 export const SUBJECTS: SubjectMeta[] = [
-  {
-    key: 'english',
-    nameBn: 'ইংরেজি ভাষা ও সাহিত্য',
-    nameEn: 'English Language & Lit.',
-    shortEn: 'English',
-    color: '#2563EB',
-    bgClass: 'bg-blue-50 dark:bg-blue-950/40',
-    textClass: 'text-blue-700 dark:text-blue-300',
-    borderClass: 'border-blue-200 dark:border-blue-800/60',
-    badgeClass: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
-  },
   {
     key: 'bangla',
     nameBn: 'বাংলা ভাষা ও সাহিত্য',
     nameEn: 'Bangla Language & Lit.',
+    shortBn: 'বাংলা',
     shortEn: 'Bangla',
     color: '#0D6E5E',
     bgClass: 'bg-emerald-50 dark:bg-emerald-950/40',
@@ -24,20 +20,22 @@ export const SUBJECTS: SubjectMeta[] = [
     badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200',
   },
   {
-    key: 'math',
-    nameBn: 'গাণিতিক যুক্তি',
-    nameEn: 'Mathematical Reasoning',
-    shortEn: 'Math',
-    color: '#7C3AED',
-    bgClass: 'bg-violet-50 dark:bg-violet-950/40',
-    textClass: 'text-violet-700 dark:text-violet-300',
-    borderClass: 'border-violet-200 dark:border-violet-800/60',
-    badgeClass: 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200',
+    key: 'english',
+    nameBn: 'ইংরেজি ভাষা ও সাহিত্য',
+    nameEn: 'English Language & Lit.',
+    shortBn: 'ইংরেজি',
+    shortEn: 'English',
+    color: '#2563EB',
+    bgClass: 'bg-blue-50 dark:bg-blue-950/40',
+    textClass: 'text-blue-700 dark:text-blue-300',
+    borderClass: 'border-blue-200 dark:border-blue-800/60',
+    badgeClass: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
   },
   {
     key: 'bangladesh',
     nameBn: 'বাংলাদেশ বিষয়াবলি',
     nameEn: 'Bangladesh Affairs',
+    shortBn: 'বাংলাদেশ',
     shortEn: 'Bangladesh',
     color: '#0F766E',
     bgClass: 'bg-teal-50 dark:bg-teal-950/40',
@@ -49,6 +47,7 @@ export const SUBJECTS: SubjectMeta[] = [
     key: 'international',
     nameBn: 'আন্তর্জাতিক বিষয়াবলি',
     nameEn: 'International Affairs',
+    shortBn: 'আন্তর্জাতিক',
     shortEn: 'International',
     color: '#D97706',
     bgClass: 'bg-amber-50 dark:bg-amber-950/40',
@@ -57,15 +56,76 @@ export const SUBJECTS: SubjectMeta[] = [
     badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200',
   },
   {
+    key: 'math',
+    nameBn: 'গাণিতিক যুক্তি',
+    nameEn: 'Mathematical Reasoning',
+    shortBn: 'গণিত',
+    shortEn: 'Math',
+    color: '#7C3AED',
+    bgClass: 'bg-violet-50 dark:bg-violet-950/40',
+    textClass: 'text-violet-700 dark:text-violet-300',
+    borderClass: 'border-violet-200 dark:border-violet-800/60',
+    badgeClass: 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200',
+  },
+  {
+    key: 'mental',
+    nameBn: 'মানসিক দক্ষতা',
+    nameEn: 'Mental Ability',
+    shortBn: 'মানসিক',
+    shortEn: 'Mental',
+    color: '#4F46E5',
+    bgClass: 'bg-indigo-50 dark:bg-indigo-950/40',
+    textClass: 'text-indigo-700 dark:text-indigo-300',
+    borderClass: 'border-indigo-200 dark:border-indigo-800/60',
+    badgeClass: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200',
+  },
+  {
     key: 'science',
-    nameBn: 'সাধারণ বিজ্ঞান ও ভূগোল',
-    nameEn: 'General Science & Geo.',
+    nameBn: 'সাধারণ বিজ্ঞান',
+    nameEn: 'General Science',
+    shortBn: 'বিজ্ঞান',
     shortEn: 'Science',
     color: '#E11D48',
     bgClass: 'bg-rose-50 dark:bg-rose-950/40',
     textClass: 'text-rose-700 dark:text-rose-300',
     borderClass: 'border-rose-200 dark:border-rose-800/60',
     badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200',
+  },
+  {
+    key: 'computer',
+    nameBn: 'কম্পিউটার ও তথ্যপ্রযুক্তি',
+    nameEn: 'Computer & ICT',
+    shortBn: 'কম্পিউটার',
+    shortEn: 'ICT',
+    color: '#0284C7',
+    bgClass: 'bg-sky-50 dark:bg-sky-950/40',
+    textClass: 'text-sky-700 dark:text-sky-300',
+    borderClass: 'border-sky-200 dark:border-sky-800/60',
+    badgeClass: 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200',
+  },
+  {
+    key: 'geography',
+    nameBn: 'ভূগোল, পরিবেশ ও দুর্যোগ',
+    nameEn: 'Geography & Environment',
+    shortBn: 'ভূগোল',
+    shortEn: 'Geography',
+    color: '#059669',
+    bgClass: 'bg-emerald-50 dark:bg-emerald-950/40',
+    textClass: 'text-emerald-700 dark:text-emerald-300',
+    borderClass: 'border-emerald-200 dark:border-emerald-800/60',
+    badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200',
+  },
+  {
+    key: 'ethics',
+    nameBn: 'নৈতিকতা, মূল্যবোধ ও সুশাসন',
+    nameEn: 'Ethics & Governance',
+    shortBn: 'নৈতিকতা',
+    shortEn: 'Ethics',
+    color: '#9333EA',
+    bgClass: 'bg-purple-50 dark:bg-purple-950/40',
+    textClass: 'text-purple-700 dark:text-purple-300',
+    borderClass: 'border-purple-200 dark:border-purple-800/60',
+    badgeClass: 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200',
   },
 ];
 
@@ -79,66 +139,30 @@ export const SUBJECT_MAP: Record<SubjectKey, SubjectMeta> = SUBJECTS.reduce(
 
 export const EXAM_EDITIONS: ExamEdition[] = [
   {
-    id: 'bcs-10',
+    id: 'bcs-10-50',
     track: 'bcs',
-    labelBn: '১০ম বিসিএস',
-    labelEn: '10th BCS',
-    year: '1989–90',
-    totalMarks: 100,
+    labelBn: '১০ম–৫০তম বিসিএস',
+    labelEn: '10th–50th BCS',
+    year: '1989–2026',
+    totalMarks: 5108,
     status: 'active',
-    description: 'বাংলাদেশ পিএসসি গৃহীত প্রথম কেন্দ্রীয় প্রিলিমিনারি পরীক্ষা (সম্পূর্ণ ১০০টি প্রশ্ন ও ৪টি অপশনের গভীর বিশ্লেষণ)',
-  },
-  {
-    id: 'bcs-11',
-    track: 'bcs',
-    labelBn: '১১তম বিসিএস',
-    labelEn: '11th BCS',
-    year: '1990–91',
-    totalMarks: 100,
-    status: 'planned',
-  },
-  {
-    id: 'bcs-12',
-    track: 'bcs',
-    labelBn: '১২তম বিসিএস',
-    labelEn: '12th BCS',
-    year: '1991',
-    totalMarks: 100,
-    status: 'planned',
-  },
-  {
-    id: 'bcs-13',
-    track: 'bcs',
-    labelBn: '১৩তম–৪০তম',
-    labelEn: '13th–40th BCS',
-    year: '1992–2019',
-    totalMarks: 200,
-    status: 'planned',
-  },
-  {
-    id: 'bcs-41-50',
-    track: 'bcs',
-    labelBn: '৪১তম–৫০তম',
-    labelEn: '41st–50th BCS',
-    year: '2021–2026',
-    totalMarks: 200,
-    status: 'planned',
+    description: '৩৮টি বিসিএস প্রিলিমিনারি পরীক্ষার ৫,১০৮টি প্রশ্ন ও ৪০০টি গভীর ১০ম বিসিএস অপশন বিশ্লেষণ',
   },
   {
     id: 'bank-bb',
     track: 'bank',
-    labelBn: 'বাংলাদেশ ব্যাংক AD',
+    labelBn: 'বাংলাদেশ ব্যাংক ও সমন্বিত ব্যাংক',
     labelEn: 'Bangladesh Bank AD',
-    year: 'Soon',
+    year: 'পরবর্তী ধাপ',
     totalMarks: 100,
     status: 'planned',
   },
   {
     id: 'govt-primary',
     track: 'govt',
-    labelBn: 'প্রাথমিক ও NTRCA',
+    labelBn: 'প্রাথমিক শিক্ষক ও NTRCA',
     labelEn: 'Primary & NTRCA',
-    year: 'Soon',
+    year: 'পরবর্তী ধাপ',
     totalMarks: 80,
     status: 'planned',
   },
@@ -181,10 +205,6 @@ export function getDifficultyLabel(d: DifficultyLevel): { bn: string; en: string
   }
 }
 
-/**
- * Trap Index = percentage of ATTEMPTING candidates who got it wrong:
- * wrongPct / (correctPct + wrongPct) * 100
- */
 export function getTrapIndex(q: Question): number {
   if (q.isCancelled) return 0;
   const denom = q.stats.correctPct + q.stats.wrongPct;
@@ -195,4 +215,12 @@ export function getTrapIndex(q: Question): number {
 export function toBanglaDigits(value: number | string): string {
   const digits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
   return String(value).replace(/\d/g, (d) => digits[Number(d)]);
+}
+
+export function examIdToLabelBn(examId: string): string {
+  const m = examId.match(/bcs-(\d+)/);
+  if (!m) return examId;
+  const num = Number(m[1]);
+  if (num === 10) return '১০ম বিসিএস';
+  return `${toBanglaDigits(num)}তম বিসিএস`;
 }

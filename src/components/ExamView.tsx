@@ -27,6 +27,7 @@ import { TriangleDiagram } from './TriangleDiagram';
 
 interface ExamViewProps {
   questions: Question[];
+  editionLabelBn?: string;
   history: ExamSessionResult[];
   onFinishExam: (result: ExamSessionResult) => void;
   onRecordAnswer: (questionId: string, optionIndex: number, isCorrect: boolean) => void;
@@ -43,6 +44,7 @@ function formatTimer(sec: number): string {
 
 export function ExamView({
   questions,
+  editionLabelBn = '১০ম বিসিএস',
   history,
   onFinishExam,
   onRecordAnswer,
@@ -112,7 +114,9 @@ export function ExamView({
     const penalty = negativeMarking ? Number((wrong * 0.5).toFixed(2)) : 0;
     const net = Number(Math.max(0, correct - penalty).toFixed(2));
     const subjectTitle =
-      selectedSubject === 'all' ? 'সম্পূর্ণ ১০ম বিসিএস' : SUBJECT_MAP[selectedSubject].nameBn;
+      selectedSubject === 'all'
+        ? `সম্পূর্ণ ${editionLabelBn}`
+        : `${editionLabelBn} • ${SUBJECT_MAP[selectedSubject].shortBn}`;
 
     const result: ExamSessionResult = {
       id: `exam-${Date.now()}`,
@@ -162,7 +166,7 @@ export function ExamView({
             </div>
             <div>
               <h1 className="text-xl font-bold text-slate-900 sm:text-2xl dark:text-white">
-                টাইমড মডেল টেস্ট (১০ম বিসিএস প্রিলিমিনারি)
+                টাইমড মডেল টেস্ট ({editionLabelBn} প্রিলিমিনারি)
               </h1>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                 নিজেকে পরীক্ষার হলে বসে যাচাই করুন। পরীক্ষা শেষে প্রতিটি ভুল ও স্কিপ করা প্রশ্নের
@@ -186,7 +190,9 @@ export function ExamView({
                 }}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-[#0D6E5E] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               >
-                <option value="all">সকল বিষয় (৯৮টি সক্রিয় প্রশ্ন)</option>
+                <option value="all">
+                  সকল বিষয় ({toBanglaDigits(availablePool.length)}টি সক্রিয় প্রশ্ন)
+                </option>
                 {SUBJECTS.map((s) => (
                   <option key={s.key} value={s.key}>
                     {s.nameBn}
@@ -201,23 +207,22 @@ export function ExamView({
                 প্রশ্ন সংখ্যা
               </label>
               <div className="grid grid-cols-4 gap-2">
-                {[10, 20, 50, 98].map((n) => {
-                  const disabled = n > availablePool.length && n !== 98;
-                  const val = n === 98 ? availablePool.length : n;
+                {[10, 25, 50, availablePool.length].filter((v, i, a) => a.indexOf(v) === i).map((val) => {
                   const active = effectiveCount === val;
+                  const isAll = val === availablePool.length;
                   return (
                     <button
-                      key={n}
+                      key={val}
                       type="button"
-                      disabled={disabled}
+                      disabled={val > availablePool.length}
                       onClick={() => setCount(val)}
-                      className={`rounded-xl border py-2.5 text-sm font-bold tabular-nums transition ${
+                      className={`bn-num rounded-xl border py-2.5 text-sm font-bold transition ${
                         active
                           ? 'border-[#0D6E5E] bg-[#0D6E5E] text-white'
                           : 'border-slate-200 bg-white text-slate-700 hover:border-[#0D6E5E]/40 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
                       }`}
                     >
-                      {n === 98 ? `সব (${toBanglaDigits(availablePool.length)})` : toBanglaDigits(n)}
+                      {isAll ? `সব (${toBanglaDigits(availablePool.length)})` : toBanglaDigits(val)}
                     </button>
                   );
                 })}
@@ -542,7 +547,7 @@ export function ExamView({
       (q) => latestResult.answers[q.id] !== undefined && latestResult.answers[q.id] !== q.correctIndex
     ).length;
     return {
-      name: s.nameBn.split(' ')[0],
+      name: s.shortBn,
       correct: right,
       wrong,
       skipped: qs.length - right - wrong,
