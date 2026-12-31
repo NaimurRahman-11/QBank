@@ -144,9 +144,9 @@ export const EXAM_EDITIONS: ExamEdition[] = [
     labelBn: '১০ম–৫০তম বিসিএস',
     labelEn: '10th–50th BCS',
     year: '1989–2026',
-    totalMarks: 5108,
+    totalMarks: 5010,
     status: 'active',
-    description: '৩৮টি বিসিএস প্রিলিমিনারি পরীক্ষার ৫,১০৮টি প্রশ্ন ও ৪০০টি গভীর ১০ম বিসিএস অপশন বিশ্লেষণ',
+    description: '৩৭টি বিসিএস প্রিলিমিনারি পরীক্ষার ৫,০১০টি প্রশ্ন ও ৪০০টি গভীর ১০ম বিসিএস অপশন বিশ্লেষণ',
   },
   {
     id: 'bank-bb',
