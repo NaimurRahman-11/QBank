@@ -153,6 +153,20 @@ export function useProgress() {
     }));
   }, []);
 
+  const hydrateProgress = useCallback((remote: Partial<UserProgressState>) => {
+    setProgress((prev) => ({
+      answers: { ...prev.answers, ...(remote.answers ?? {}) },
+      readIds: [...new Set([...prev.readIds, ...(remote.readIds ?? [])])],
+      bookmarks: [...new Set([...prev.bookmarks, ...(remote.bookmarks ?? [])])],
+      notes: { ...prev.notes, ...(remote.notes ?? {}) },
+      feedback: remote.feedback && remote.feedback.length > 0 ? remote.feedback : prev.feedback,
+      examHistory:
+        remote.examHistory && remote.examHistory.length > 0
+          ? remote.examHistory
+          : prev.examHistory,
+    }));
+  }, []);
+
   const resetProgress = useCallback(() => {
     setProgress(DEFAULT_PROGRESS);
   }, []);
@@ -168,6 +182,7 @@ export function useProgress() {
     addFeedback,
     removeFeedback,
     addExamResult,
+    hydrateProgress,
     resetProgress,
   };
 }

@@ -1,0 +1,514 @@
+import { useState, useEffect, useCallback } from 'react';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import type { UserProgressState } from '../types/question';
+
+export type UserRole = 'user' | 'moderator' | 'admin';
+export type UserStatus = 'active' | 'blocked' | 'invited';
+
+export interface AppUserProfile {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  avatarUrl: string | null;
+  role: UserRole;
+  status: UserStatus;
+  provider: 'google' | 'phone' | 'email';
+  questionsRead: number;
+  questionsAttempted: number;
+  accuracyPct: number;
+  examsTaken: number;
+  lastActiveAt: string;
+  createdAt: string;
+}
+
+export interface UserInvitation {
+  id: string;
+  fullName: string;
+  contact: string;
+  contactType: 'email' | 'phone';
+  role: UserRole;
+  status: 'pending' | 'accepted' | 'revoked';
+  createdAt: string;
+}
+
+const DEMO_USERS_KEY = 'proshnolab_demo_users_v1';
+const DEMO_INVITES_KEY = 'proshnolab_demo_invites_v1';
+const DEMO_SESSION_KEY = 'proshnolab_demo_session_v1';
+
+const SEED_DEMO_USERS: AppUserProfile[] = [
+  {
+    id: 'demo-admin-1',
+    fullName: 'নাঈমুর রহমান (অ্যাডমিন)',
+    email: 'naimur@proshnolab.bd',
+    phone: '+8801711000001',
+    avatarUrl: null,
+    role: 'admin',
+    status: 'active',
+    provider: 'google',
+    questionsRead: 100,
+    questionsAttempted: 92,
+    accuracyPct: 86,
+    examsTaken: 6,
+    lastActiveAt: new Date().toISOString(),
+    createdAt: new Date(Date.now() - 86400000 * 30).toISOString(),
+  },
+  {
+    id: 'demo-user-2',
+    fullName: 'তানজিনা আক্তার',
+    email: 'tanjina.bcs@gmail.com',
+    phone: '+8801812345678',
+    avatarUrl: null,
+    role: 'user',
+    status: 'active',
+    provider: 'google',
+    questionsRead: 245,
+    questionsAttempted: 180,
+    accuracyPct: 74,
+    examsTaken: 4,
+    lastActiveAt: new Date(Date.now() - 3600000 * 3).toISOString(),
+    createdAt: new Date(Date.now() - 86400000 * 14).toISOString(),
+  },
+  {
+    id: 'demo-user-3',
+    fullName: 'মাহমুদুল হাসান',
+    email: null,
+    phone: '+8801911223344',
+    avatarUrl: null,
+    role: 'moderator',
+    status: 'active',
+    provider: 'phone',
+    questionsRead: 410,
+    questionsAttempted: 312,
+    accuracyPct: 81,
+    examsTaken: 9,
+    lastActiveAt: new Date(Date.now() - 3600000 * 12).toISOString(),
+    createdAt: new Date(Date.now() - 86400000 * 21).toISOString(),
+  },
+  {
+    id: 'demo-user-4',
+    fullName: 'সাব্বির আহমেদ',
+    email: null,
+    phone: '+8801611998877',
+    avatarUrl: null,
+    role: 'user',
+    status: 'blocked',
+    provider: 'phone',
+    questionsRead: 32,
+    questionsAttempted: 18,
+    accuracyPct: 44,
+    examsTaken: 1,
+    lastActiveAt: new Date(Date.now() - 86400000 * 5).toISOString(),
+    createdAt: new Date(Date.now() - 86400000 * 9).toISOString(),
+  },
+];
+
+export function normalizeBdPhone(raw: string): string {
+  const digits = raw.replace(/[^\d]/g, '');
+  if (digits.startsWith('880') && digits.length === 13) return `+${digits}`;
+  if (digits.startsWith('01') && digits.length === 11) return `+88${digits}`;
+  if (digits.startsWith('1') && digits.length === 10) return `+880${digits}`;
+  return raw.startsWith('+') ? raw : `+${digits}`;
+}
+
+export function useAuth(
+  progress: UserProgressState,
+  onHydrateProgress?: (remote: Partial<UserProgressState>) => void
+) {
+  const [currentUser, setCurrentUser] = useState<AppUserProfile | null>(null);
+  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
+  const [users, setUsers] = useState<AppUserProfile[]>([]);
+  const [invitations, setInvitations] = useState<UserInvitation[]>([]);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+
+  // --- Load Demo state when Supabase isn't configured ---
+  useEffect(() => {
+    if (isSupabaseConfigured) return;
+    try {
+      const savedUsers = localStorage.getItem(DEMO_USERS_KEY);
+      const parsedUsers: AppUserProfile[] = savedUsers ? JSON.parse(savedUsers) : SEED_DEMO_USERS;
+      setUsers(parsedUsers);
+      if (!savedUsers) localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(SEED_DEMO_USERS));
+
+      const savedInv = localStorage.getItem(DEMO_INVITES_KEY);
+      if (savedInv) setInvitations(JSON.parse(savedInv));
+
+      const sessId = localStorage.getItem(DEMO_SESSION_KEY);
+      if (sessId) {
+        const match = parsedUsers.find((u) => u.id === sessId);
+        if (match) setCurrentUser(match);
+      }
+    } catch {
+      setUsers(SEED_DEMO_USERS);
+    }
+    setAuthLoading(false);
+  }, []);
+
+  // Persist demo users & invitations
+  const saveDemoUsers = useCallback((next: AppUserProfile[]) => {
+    setUsers(next);
+    try {
+      localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const saveDemoInvites = useCallback((next: UserInvitation[]) => {
+    setInvitations(next);
+    try {
+      localStorage.setItem(DEMO_INVITES_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // --- Real Supabase Session Hydration ---
+  const mapRowToProfile = (row: Record<string, unknown>): AppUserProfile => ({
+    id: String(row.id),
+    fullName: String(row.full_name ?? 'পরীক্ষার্থী'),
+    email: row.email ? String(row.email) : null,
+    phone: row.phone ? String(row.phone) : null,
+    avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
+    role: (row.role as UserRole) ?? 'user',
+    status: (row.status as UserStatus) ?? 'active',
+    provider: (row.provider as 'google' | 'phone' | 'email') ?? 'phone',
+    questionsRead: Number(row.questions_read ?? 0),
+    questionsAttempted: Number(row.questions_attempted ?? 0),
+    accuracyPct: Number(row.accuracy_pct ?? 0),
+    examsTaken: Number(row.exams_taken ?? 0),
+    lastActiveAt: String(row.last_active_at ?? new Date().toISOString()),
+    createdAt: String(row.created_at ?? new Date().toISOString()),
+  });
+
+  const refreshAdminData = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const [{ data: profs }, { data: invs }] = await Promise.all([
+      supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+      supabase.from('user_invitations').select('*').order('created_at', { ascending: false }),
+    ]);
+    if (profs) setUsers(profs.map(mapRowToProfile));
+    if (invs) {
+      setInvitations(
+        invs.map((r: Record<string, unknown>) => ({
+          id: String(r.id),
+          fullName: String(r.full_name ?? ''),
+          contact: String(r.contact ?? ''),
+          contactType: (r.contact_type as 'email' | 'phone') ?? 'email',
+          role: (r.role as UserRole) ?? 'user',
+          status: (r.status as 'pending' | 'accepted' | 'revoked') ?? 'pending',
+          createdAt: String(r.created_at ?? new Date().toISOString()),
+        }))
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    let active = true;
+
+    const loadSession = async (userId: string | null) => {
+      if (!userId) {
+        if (active) {
+          setCurrentUser(null);
+          setAuthLoading(false);
+        }
+        return;
+      }
+      const { data: profileRow } = await supabase!
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single();
+      if (profileRow && active) {
+        const mapped = mapRowToProfile(profileRow);
+        setCurrentUser(mapped);
+        if (mapped.role === 'admin') {
+          await refreshAdminData();
+        }
+      }
+      const { data: progRow } = await supabase!
+        .from('user_progress')
+        .select('*')
+        .eq('user_id', userId)
+        .single();
+      if (progRow && onHydrateProgress && active) {
+        onHydrateProgress({
+          answers: progRow.answers ?? {},
+          readIds: progRow.read_ids ?? [],
+          bookmarks: progRow.bookmarks ?? [],
+          notes: progRow.notes ?? {},
+          feedback: progRow.feedback ?? [],
+          examHistory: progRow.exam_history ?? [],
+        });
+      }
+      if (active) setAuthLoading(false);
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      loadSession(data.session?.user?.id ?? null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      loadSession(session?.user?.id ?? null);
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [refreshAdminData, onHydrateProgress]);
+
+  // --- Auto-sync progress (debounced) when signed in ---
+  useEffect(() => {
+    if (!currentUser || currentUser.status === 'blocked') return;
+    const answeredList = Object.values(progress.answers);
+    const attempted = answeredList.length;
+    const correct = answeredList.filter((a) => a.isCorrect).length;
+    const accuracy = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
+
+    if (!isSupabaseConfigured || !supabase) {
+      // Update demo user's own progress stats locally
+      setUsers((prev) => {
+        const next = prev.map((u) =>
+          u.id === currentUser.id
+            ? {
+                ...u,
+                questionsRead: progress.readIds.length,
+                questionsAttempted: attempted,
+                accuracyPct: accuracy,
+                examsTaken: progress.examHistory.length,
+                lastActiveAt: new Date().toISOString(),
+              }
+            : u
+        );
+        try {
+          localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      setSyncStatus('syncing');
+      const { error } = await supabase!.from('user_progress').upsert({
+        user_id: currentUser.id,
+        answers: progress.answers,
+        read_ids: progress.readIds,
+        bookmarks: progress.bookmarks,
+        notes: progress.notes,
+        feedback: progress.feedback,
+        exam_history: progress.examHistory,
+        updated_at: new Date().toISOString(),
+      });
+      await supabase!
+        .from('profiles')
+        .update({
+          questions_read: progress.readIds.length,
+          questions_attempted: attempted,
+          accuracy_pct: accuracy,
+          exams_taken: progress.examHistory.length,
+          last_active_at: new Date().toISOString(),
+        })
+        .eq('id', currentUser.id);
+      setSyncStatus(error ? 'error' : 'synced');
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [progress, currentUser]);
+
+  // --- Auth Actions ---
+  const signInWithGoogle = async (): Promise<{ error?: string }> => {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin },
+      });
+      return error ? { error: error.message } : {};
+    }
+    // Demo mode instant sign-in as Admin preview
+    const admin = users.find((u) => u.role === 'admin') ?? SEED_DEMO_USERS[0];
+    setCurrentUser(admin);
+    localStorage.setItem(DEMO_SESSION_KEY, admin.id);
+    return {};
+  };
+
+  const sendPhoneOtp = async (rawPhone: string): Promise<{ error?: string; normalized: string }> => {
+    const normalized = normalizeBdPhone(rawPhone);
+    if (!/^\+8801[3-9]\d{8}$/.test(normalized)) {
+      return { error: 'সঠিক বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।', normalized };
+    }
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.auth.signInWithOtp({ phone: normalized });
+      return error ? { error: error.message, normalized } : { normalized };
+    }
+    return { normalized };
+  };
+
+  const verifyPhoneOtp = async (
+    rawPhone: string,
+    otp: string,
+    fullName?: string
+  ): Promise<{ error?: string }> => {
+    const normalized = normalizeBdPhone(rawPhone);
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.auth.verifyOtp({
+        phone: normalized,
+        token: otp.trim(),
+        type: 'sms',
+      });
+      if (error) return { error: error.message };
+      if (fullName?.trim()) {
+        await supabase.auth.updateUser({ data: { full_name: fullName.trim() } });
+      }
+      return {};
+    }
+    // Demo mode OTP check (accept any 6 digits or "123456")
+    if (otp.trim().length < 4) {
+      return { error: 'ডেমো মোডে অন্তত ৪ সংখ্যার কোড দিন (যেমন: 123456)।' };
+    }
+    let existing = users.find((u) => u.phone === normalized);
+    if (existing?.status === 'blocked') {
+      return { error: 'এই অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ব্লক করা হয়েছে।' };
+    }
+    if (!existing) {
+      existing = {
+        id: `demo-${Date.now()}`,
+        fullName: fullName?.trim() || 'বিসিএস পরীক্ষার্থী',
+        email: null,
+        phone: normalized,
+        avatarUrl: null,
+        role: 'user',
+        status: 'active',
+        provider: 'phone',
+        questionsRead: progress.readIds.length,
+        questionsAttempted: Object.keys(progress.answers).length,
+        accuracyPct: 0,
+        examsTaken: progress.examHistory.length,
+        lastActiveAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      };
+      saveDemoUsers([existing, ...users]);
+    }
+    setCurrentUser(existing);
+    localStorage.setItem(DEMO_SESSION_KEY, existing.id);
+    return {};
+  };
+
+  const signOut = async () => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
+    localStorage.removeItem(DEMO_SESSION_KEY);
+    setCurrentUser(null);
+  };
+
+  // --- Admin CRUD Actions ---
+  const updateUserRole = async (userId: string, role: UserRole) => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('profiles').update({ role }).eq('id', userId);
+      await refreshAdminData();
+      return;
+    }
+    const next = users.map((u) => (u.id === userId ? { ...u, role } : u));
+    saveDemoUsers(next);
+    if (currentUser?.id === userId) setCurrentUser({ ...currentUser, role });
+  };
+
+  const toggleBlockUser = async (userId: string) => {
+    const target = users.find((u) => u.id === userId);
+    if (!target) return;
+    const nextStatus: UserStatus = target.status === 'blocked' ? 'active' : 'blocked';
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('profiles').update({ status: nextStatus }).eq('id', userId);
+      await refreshAdminData();
+      return;
+    }
+    const next = users.map((u) => (u.id === userId ? { ...u, status: nextStatus } : u));
+    saveDemoUsers(next);
+    if (currentUser?.id === userId) setCurrentUser({ ...currentUser, status: nextStatus });
+  };
+
+  const deleteUser = async (userId: string) => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('profiles').delete().eq('id', userId);
+      await refreshAdminData();
+      return;
+    }
+    saveDemoUsers(users.filter((u) => u.id !== userId));
+    if (currentUser?.id === userId) {
+      localStorage.removeItem(DEMO_SESSION_KEY);
+      setCurrentUser(null);
+    }
+  };
+
+  const inviteUser = async (
+    fullName: string,
+    contact: string,
+    role: UserRole
+  ): Promise<{ error?: string }> => {
+    const trimmed = contact.trim();
+    const isEmail = trimmed.includes('@');
+    const cleanContact = isEmail ? trimmed.toLowerCase() : normalizeBdPhone(trimmed);
+    const contactType: 'email' | 'phone' = isEmail ? 'email' : 'phone';
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('user_invitations').insert({
+        full_name: fullName.trim() || 'আমন্ত্রিত পরীক্ষার্থী',
+        contact: cleanContact,
+        contact_type: contactType,
+        role,
+        invited_by: currentUser?.id ?? null,
+      });
+      if (error) return { error: error.message };
+      await refreshAdminData();
+      return {};
+    }
+
+    const exists = invitations.some((i) => i.contact === cleanContact);
+    if (exists) return { error: 'এই ইমেইল বা ফোন নম্বরে ইতিমধ্যে আমন্ত্রণ পাঠানো হয়েছে।' };
+
+    const inv: UserInvitation = {
+      id: `inv-${Date.now()}`,
+      fullName: fullName.trim() || 'আমন্ত্রিত পরীক্ষার্থী',
+      contact: cleanContact,
+      contactType,
+      role,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    saveDemoInvites([inv, ...invitations]);
+    return {};
+  };
+
+  const deleteInvitation = async (id: string) => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('user_invitations').delete().eq('id', id);
+      await refreshAdminData();
+      return;
+    }
+    saveDemoInvites(invitations.filter((i) => i.id !== id));
+  };
+
+  return {
+    isSupabaseConfigured,
+    currentUser,
+    authLoading,
+    syncStatus,
+    users,
+    invitations,
+    signInWithGoogle,
+    sendPhoneOtp,
+    verifyPhoneOtp,
+    signOut,
+    updateUserRole,
+    toggleBlockUser,
+    deleteUser,
+    inviteUser,
+    deleteInvitation,
+    refreshAdminData,
+  };
+}

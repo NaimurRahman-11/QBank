@@ -139,6 +139,8 @@ export function ChaptersView({
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
+              id="chapter-search"
+              name="chapterSearch"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -161,11 +163,11 @@ export function ChaptersView({
         </div>
 
         {/* Subject Pills */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="no-scrollbar mt-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           <button
             type="button"
             onClick={() => setSelectedSubject('all')}
-            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition sm:py-1 ${
               selectedSubject === 'all'
                 ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
@@ -178,7 +180,7 @@ export function ChaptersView({
               key={s.key}
               type="button"
               onClick={() => setSelectedSubject(s.key)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition sm:py-1 ${
                 selectedSubject === s.key
                   ? 'text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'

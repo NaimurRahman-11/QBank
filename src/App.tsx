@@ -1,16 +1,47 @@
-import { useState, useCallback, useMemo } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useState, useCallback, useMemo, useEffect, lazy, Suspense } from 'react';
+import { Loader2, Ban, LogOut } from 'lucide-react';
 import type { Question, SubjectKey } from './types/question';
 import { useProgress, useTheme } from './hooks/useLocalStorage';
 import { useBcsBank } from './hooks/useBcsBank';
+import { useAuth } from './hooks/useAuth';
 import { toBanglaDigits } from './data/exams';
 import { Navbar, type AppTab } from './components/Navbar';
-import { DashboardView } from './components/DashboardView';
-import { ChaptersView } from './components/ChaptersView';
-import { StudyView, type SortKey, type StatusFilter } from './components/StudyView';
-import { ExamView } from './components/ExamView';
-import { SavedView } from './components/SavedView';
-import { FeedbackModal } from './components/FeedbackModal';
+import type { SortKey, StatusFilter } from './components/StudyView';
+
+// Lazy-loaded views for optimal bundle splitting & fast mobile startup
+const DashboardView = lazy(() =>
+  import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
+const ChaptersView = lazy(() =>
+  import('./components/ChaptersView').then((m) => ({ default: m.ChaptersView }))
+);
+const StudyView = lazy(() =>
+  import('./components/StudyView').then((m) => ({ default: m.StudyView }))
+);
+const ExamView = lazy(() =>
+  import('./components/ExamView').then((m) => ({ default: m.ExamView }))
+);
+const SavedView = lazy(() =>
+  import('./components/SavedView').then((m) => ({ default: m.SavedView }))
+);
+const FeedbackModal = lazy(() =>
+  import('./components/FeedbackModal').then((m) => ({ default: m.FeedbackModal }))
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
+);
+
+function ViewFallback() {
+  return (
+    <div className="flex min-h-[260px] flex-col items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+      <Loader2 className="h-6 w-6 animate-spin text-[#0D6E5E]" />
+      <span>লোড হচ্ছে...</span>
+    </div>
+  );
+}
 
 export default function App() {
   const { dark, toggleDark } = useTheme();
@@ -25,8 +56,11 @@ export default function App() {
     addFeedback,
     removeFeedback,
     addExamResult,
+    hydrateProgress,
     resetProgress,
   } = useProgress();
+
+  const auth = useAuth(progress, hydrateProgress);
 
   const {
     manifest,
@@ -42,16 +76,44 @@ export default function App() {
     loadAllRepeatedQuestions,
   } = useBcsBank();
 
-  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    if (typeof window !== 'undefined') {
+      if (window.location.pathname === '/admin' || window.location.hash === '#/admin') {
+        return 'admin';
+      }
+    }
+    return 'dashboard';
+  });
 
-  // Optional cross-BCS custom collection (e.g. Charyapad across 10th-50th, or All Repeats)
+  // Sync browser back/forward for /admin route
+  useEffect(() => {
+    const onPop = () => {
+      if (window.location.pathname === '/admin' || window.location.hash === '#/admin') {
+        setActiveTab('admin');
+      } else if (activeTab === 'admin') {
+        setActiveTab('dashboard');
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [activeTab]);
+
+  const navigateTab = useCallback((tab: AppTab) => {
+    setActiveTab(tab);
+    if (tab === 'admin') {
+      window.history.pushState({}, '', '/admin');
+    } else if (window.location.pathname === '/admin') {
+      window.history.pushState({}, '', '/');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const [customCollection, setCustomCollection] = useState<{
     title: string;
     subtitle: string;
     questions: Question[];
   } | null>(null);
 
-  // Navigation presets for StudyView
   const [studySubject, setStudySubject] = useState<SubjectKey | 'all'>('all');
   const [studyTopic, setStudyTopic] = useState<string>('');
   const [studySort, setStudySort] = useState<SortKey>('number');
@@ -59,7 +121,7 @@ export default function App() {
   const [studyRevealAll, setStudyRevealAll] = useState(false);
   const [focusQuestion, setFocusQuestion] = useState<number | null>(null);
 
-  // Feedback modal state
+  const [authOpen, setAuthOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackTarget, setFeedbackTarget] = useState<Question | null>(null);
 
@@ -72,11 +134,10 @@ export default function App() {
       setStudySort('number');
       setStudyStatus('all');
       if (openStudy) {
-        setActiveTab('study');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigateTab('study');
       }
     },
-    [selectEdition]
+    [selectEdition, navigateTab]
   );
 
   const handleJumpToStudy = useCallback(
@@ -95,12 +156,9 @@ export default function App() {
       setStudyStatus(opts?.status ?? 'all');
       setStudyRevealAll(opts?.revealAll ?? false);
       setFocusQuestion(opts?.questionNumber ?? null);
-      setActiveTab('study');
-      if (!opts?.questionNumber) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
+      navigateTab('study');
     },
-    []
+    [navigateTab]
   );
 
   const handlePracticeGlobalChapter = useCallback(
@@ -116,10 +174,9 @@ export default function App() {
       setStudySort('number');
       setStudyStatus('all');
       setStudyRevealAll(false);
-      setActiveTab('study');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateTab('study');
     },
-    [loadChapterQuestions]
+    [loadChapterQuestions, navigateTab]
   );
 
   const handleOpenAllRepeats = useCallback(async () => {
@@ -134,27 +191,28 @@ export default function App() {
     setStudySort('number');
     setStudyStatus('all');
     setStudyRevealAll(true);
-    setActiveTab('study');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [loadAllRepeatedQuestions]);
+    navigateTab('study');
+  }, [loadAllRepeatedQuestions, navigateTab]);
 
-  const handleReviewQuestion = useCallback((questionNumber: number) => {
-    setCustomCollection(null);
-    setStudySubject('all');
-    setStudyTopic('');
-    setStudySort('number');
-    setStudyStatus('all');
-    setStudyRevealAll(true);
-    setFocusQuestion(questionNumber);
-    setActiveTab('study');
-  }, []);
+  const handleReviewQuestion = useCallback(
+    (questionNumber: number) => {
+      setCustomCollection(null);
+      setStudySubject('all');
+      setStudyTopic('');
+      setStudySort('number');
+      setStudyStatus('all');
+      setStudyRevealAll(true);
+      setFocusQuestion(questionNumber);
+      navigateTab('study');
+    },
+    [navigateTab]
+  );
 
   const openFeedback = useCallback((q: Question | null) => {
     setFeedbackTarget(q);
     setFeedbackOpen(true);
   }, []);
 
-  // SavedView searches across all loaded/cached editions so bookmarks from any BCS appear!
   const savedQuestionsPool = useMemo(() => {
     const cached = loadAllCachedQuestions();
     const map = new Map<string, Question>();
@@ -168,14 +226,38 @@ export default function App() {
 
   const activeStudyQuestions = customCollection ? customCollection.questions : editionQuestions;
 
+  // Blocked user enforcement screen
+  if (auth.currentUser?.status === 'blocked' && activeTab !== 'admin') {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-4">
+        <div className="surface-card max-w-md rounded-2xl p-8 text-center shadow-lg">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+            <Ban className="h-7 w-7" />
+          </div>
+          <h1 className="mt-4 text-xl font-bold text-slate-900 dark:text-white">
+            আপনার অ্যাকাউন্টটি সাময়িকভাবে ব্লক করা হয়েছে
+          </h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            অ্যাক্সেস পুনরায় চালু করতে অনুগ্রহ করে প্রশ্নল্যাব অ্যাডমিনের সাথে যোগাযোগ করুন।
+          </p>
+          <button
+            type="button"
+            onClick={() => auth.signOut()}
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white dark:bg-slate-700"
+          >
+            <LogOut className="h-4 w-4" />
+            লগআউট করুন
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col pb-20 lg:pb-0">
       <Navbar
         activeTab={activeTab}
-        onTabChange={(tab) => {
-          setActiveTab(tab);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onTabChange={navigateTab}
         editions={manifest?.editions ?? []}
         selectedEdition={selectedEdition}
         onSelectEdition={(num) => handleSelectEdition(num, activeTab === 'study')}
@@ -183,110 +265,127 @@ export default function App() {
         onToggleDark={toggleDark}
         bookmarkCount={progress.bookmarks.length}
         feedbackCount={progress.feedback.length}
+        currentUser={auth.currentUser}
+        syncStatus={auth.syncStatus}
+        onOpenAuth={() => setAuthOpen(true)}
+        onSignOut={auth.signOut}
+        onOpenAdmin={() => navigateTab('admin')}
         onOpenFeedback={() => openFeedback(null)}
       />
 
       {loading && (
-        <div className="sticky top-[62px] z-30 flex items-center justify-center gap-2 border-b border-emerald-200 bg-emerald-50/95 px-4 py-2 text-xs font-semibold text-[#0D6E5E] backdrop-blur-xs dark:border-emerald-800 dark:bg-emerald-950/90 dark:text-emerald-200">
+        <div className="sticky top-[56px] z-30 flex items-center justify-center gap-2 border-b border-emerald-200 bg-emerald-50/95 px-4 py-2 text-xs font-semibold text-[#0D6E5E] backdrop-blur-xs dark:border-emerald-800 dark:bg-emerald-950/90 dark:text-emerald-200">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           <span>{loadingMessage || 'তথ্য লোড হচ্ছে...'}</span>
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        {activeTab === 'dashboard' && (
-          <DashboardView
-            questions={editionQuestions}
-            currentEditionMeta={currentEditionMeta}
-            manifest={manifest}
-            progress={progress}
-            onSelectEdition={handleSelectEdition}
-            onJumpToStudy={handleJumpToStudy}
-            onOpenAllRepeats={handleOpenAllRepeats}
-            onOpenChapters={() => {
-              setActiveTab('chapters');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onStartExam={() => {
-              setActiveTab('exam');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
-        )}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-6 sm:py-8">
+        <Suspense fallback={<ViewFallback />}>
+          {activeTab === 'dashboard' && (
+            <DashboardView
+              questions={editionQuestions}
+              currentEditionMeta={currentEditionMeta}
+              manifest={manifest}
+              progress={progress}
+              onSelectEdition={handleSelectEdition}
+              onJumpToStudy={handleJumpToStudy}
+              onOpenAllRepeats={handleOpenAllRepeats}
+              onOpenChapters={() => navigateTab('chapters')}
+              onStartExam={() => navigateTab('exam')}
+            />
+          )}
 
-        {activeTab === 'chapters' && (
-          <ChaptersView
-            globalChapters={chapters}
-            editionQuestions={editionQuestions}
-            selectedEdition={selectedEdition}
-            progress={progress}
-            onPracticeGlobalChapter={handlePracticeGlobalChapter}
-          />
-        )}
+          {activeTab === 'chapters' && (
+            <ChaptersView
+              globalChapters={chapters}
+              editionQuestions={editionQuestions}
+              selectedEdition={selectedEdition}
+              progress={progress}
+              onPracticeGlobalChapter={handlePracticeGlobalChapter}
+            />
+          )}
 
-        {activeTab === 'study' && (
-          <StudyView
-            questions={activeStudyQuestions}
-            progress={progress}
-            initialSubject={studySubject}
-            initialTopic={studyTopic}
-            initialSort={studySort}
-            initialStatus={studyStatus}
-            initialRevealAll={studyRevealAll}
-            initialFocusQuestion={focusQuestion}
-            collectionBanner={
-              customCollection
-                ? {
-                    title: customCollection.title,
-                    subtitle: customCollection.subtitle,
-                    onClear: () => setCustomCollection(null),
-                  }
-                : null
-            }
-            onClearInitialFocus={() => setFocusQuestion(null)}
-            onSelectOption={recordAnswer}
-            onToggleRead={toggleRead}
-            onMarkRead={markRead}
-            onClearAnswer={clearAnswer}
-            onToggleBookmark={toggleBookmark}
-            onSaveNote={saveNote}
-            onOpenFeedback={(q) => openFeedback(q)}
-          />
-        )}
+          {activeTab === 'study' && (
+            <StudyView
+              questions={activeStudyQuestions}
+              progress={progress}
+              initialSubject={studySubject}
+              initialTopic={studyTopic}
+              initialSort={studySort}
+              initialStatus={studyStatus}
+              initialRevealAll={studyRevealAll}
+              initialFocusQuestion={focusQuestion}
+              collectionBanner={
+                customCollection
+                  ? {
+                      title: customCollection.title,
+                      subtitle: customCollection.subtitle,
+                      onClear: () => setCustomCollection(null),
+                    }
+                  : null
+              }
+              onClearInitialFocus={() => setFocusQuestion(null)}
+              onSelectOption={recordAnswer}
+              onToggleRead={toggleRead}
+              onMarkRead={markRead}
+              onClearAnswer={clearAnswer}
+              onToggleBookmark={toggleBookmark}
+              onSaveNote={saveNote}
+              onOpenFeedback={(q) => openFeedback(q)}
+            />
+          )}
 
-        {activeTab === 'exam' && (
-          <ExamView
-            questions={editionQuestions}
-            editionLabelBn={currentEditionMeta?.labelBn ?? '১০ম বিসিএস'}
-            history={progress.examHistory}
-            onFinishExam={addExamResult}
-            onRecordAnswer={recordAnswer}
-            onReviewQuestion={handleReviewQuestion}
-          />
-        )}
+          {activeTab === 'exam' && (
+            <ExamView
+              questions={editionQuestions}
+              editionLabelBn={currentEditionMeta?.labelBn ?? '১০ম বিসিএস'}
+              history={progress.examHistory}
+              onFinishExam={addExamResult}
+              onRecordAnswer={recordAnswer}
+              onReviewQuestion={handleReviewQuestion}
+            />
+          )}
 
-        {activeTab === 'saved' && (
-          <SavedView
-            questions={savedQuestionsPool}
-            progress={progress}
-            onSelectOption={recordAnswer}
-            onToggleRead={toggleRead}
-            onMarkRead={markRead}
-            onClearAnswer={clearAnswer}
-            onToggleBookmark={toggleBookmark}
-            onSaveNote={saveNote}
-            onOpenFeedback={(q) => openFeedback(q)}
-            onResetProgress={resetProgress}
-          />
-        )}
+          {activeTab === 'saved' && (
+            <SavedView
+              questions={savedQuestionsPool}
+              progress={progress}
+              onSelectOption={recordAnswer}
+              onToggleRead={toggleRead}
+              onMarkRead={markRead}
+              onClearAnswer={clearAnswer}
+              onToggleBookmark={toggleBookmark}
+              onSaveNote={saveNote}
+              onOpenFeedback={(q) => openFeedback(q)}
+              onResetProgress={resetProgress}
+            />
+          )}
+
+          {activeTab === 'admin' && (
+            <AdminPanel
+              isSupabaseConfigured={auth.isSupabaseConfigured}
+              currentUser={auth.currentUser}
+              users={auth.users}
+              invitations={auth.invitations}
+              onBack={() => navigateTab('dashboard')}
+              onRefresh={auth.refreshAdminData}
+              onUpdateRole={auth.updateUserRole}
+              onToggleBlock={auth.toggleBlockUser}
+              onDeleteUser={auth.deleteUser}
+              onInviteUser={auth.inviteUser}
+              onDeleteInvitation={auth.deleteInvitation}
+            />
+          )}
+        </Suspense>
       </main>
 
       <footer className="border-t border-slate-200/80 bg-white/60 py-5 text-center text-xs text-slate-600 dark:border-slate-800/80 dark:bg-[#0D1217]/60 dark:text-slate-400">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
           <p className="bn-num">
             <strong>প্রশ্নল্যাব</strong> — ১০ম–৫০তম বিসিএস প্রিলিমিনারি (
-            {toBanglaDigits(manifest?.totalEditions ?? 38)}টি পরীক্ষা •{' '}
-            {toBanglaDigits(manifest?.totalQuestions ?? 5108)}টি প্রশ্ন)
+            {toBanglaDigits(manifest?.totalEditions ?? 37)}টি পরীক্ষা •{' '}
+            {toBanglaDigits(manifest?.totalQuestions ?? 5010)}টি প্রশ্ন)
           </p>
           <p className="flex flex-wrap items-center justify-center gap-3">
             {currentEditionMeta?.pdfUrl && (
@@ -314,14 +413,28 @@ export default function App() {
         </div>
       </footer>
 
-      <FeedbackModal
-        open={feedbackOpen}
-        targetQuestion={feedbackTarget}
-        allFeedback={progress.feedback}
-        onClose={() => setFeedbackOpen(false)}
-        onAddFeedback={addFeedback}
-        onRemoveFeedback={removeFeedback}
-      />
+      <Suspense fallback={null}>
+        {authOpen && (
+          <AuthModal
+            open={authOpen}
+            onClose={() => setAuthOpen(false)}
+            onGoogleLogin={auth.signInWithGoogle}
+            onSendOtp={auth.sendPhoneOtp}
+            onVerifyOtp={auth.verifyPhoneOtp}
+          />
+        )}
+
+        {feedbackOpen && (
+          <FeedbackModal
+            open={feedbackOpen}
+            targetQuestion={feedbackTarget}
+            allFeedback={progress.feedback}
+            onClose={() => setFeedbackOpen(false)}
+            onAddFeedback={addFeedback}
+            onRemoveFeedback={removeFeedback}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

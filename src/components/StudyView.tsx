@@ -258,6 +258,8 @@ export function StudyView({
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
+              id="study-search"
+              name="studySearch"
               type="text"
               value={search}
               onChange={(e) => {
@@ -337,7 +339,7 @@ export function StudyView({
         </div>
 
         {/* Subject Pills */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <div className="no-scrollbar mt-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           <button
             type="button"
             onClick={() => {
@@ -346,7 +348,7 @@ export function StudyView({
               setPage(1);
               setSingleIndex(0);
             }}
-            className={`bn-num rounded-full px-3 py-1 text-xs font-semibold transition ${
+            className={`bn-num shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition sm:py-1 ${
               subject === 'all'
                 ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
@@ -367,7 +369,7 @@ export function StudyView({
                   setPage(1);
                   setSingleIndex(0);
                 }}
-                className={`bn-num rounded-full px-3 py-1 text-xs font-semibold transition ${
+                className={`bn-num shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition sm:py-1 ${
                   active
                     ? 'text-white shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
@@ -385,6 +387,8 @@ export function StudyView({
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
             <select
+              id="study-difficulty"
+              name="difficulty"
               value={difficulty}
               onChange={(e) => {
                 setDifficulty(e.target.value as DifficultyLevel | 'all');
@@ -401,6 +405,8 @@ export function StudyView({
             </select>
 
             <select
+              id="study-status"
+              name="status"
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value as StatusFilter);
@@ -419,6 +425,8 @@ export function StudyView({
             </select>
 
             <select
+              id="study-sort"
+              name="sortBy"
               value={sortBy}
               onChange={(e) => {
                 setSortBy(e.target.value as SortKey);

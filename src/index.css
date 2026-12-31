@@ -60,6 +60,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Smooth horizontal chip scrolling on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Prevent accidental horizontal overflow on narrow mobile screens */
+html,
+body {
+  overflow-x: clip;
+}
+
 /* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
