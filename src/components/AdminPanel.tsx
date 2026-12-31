@@ -183,7 +183,7 @@ export function AdminPanel({
           <div className="space-y-1 leading-relaxed">
             <p className="font-bold">Supabase সংযোগ বাকি আছে (বর্তমানে ডেমো ডেটায় চলছে)</p>
             <p>
-              আসল Google SSO, ফোন OTP ও ক্লাউড ডেটাবেস চালু করতে প্রজেক্টের{' '}
+              আসল Google SSO, ইমেইল লগইন ও ক্লাউড ডেটাবেস চালু করতে প্রজেক্টের{' '}
               <code className="font-mono-math rounded bg-amber-200/70 px-1 py-0.5 dark:bg-amber-900/60">
                 supabase/schema.sql
               </code>{' '}
@@ -302,7 +302,7 @@ export function AdminPanel({
                       <div>
                         <p className="font-semibold text-slate-900 dark:text-white">{u.fullName}</p>
                         <p className="text-[11px] text-slate-500">
-                          {u.provider === 'google' ? 'Google SSO' : 'ফোন OTP'}
+                          {u.provider === 'google' ? 'Google SSO' : 'ইমেইল লগইন'}
                         </p>
                       </div>
                     </div>

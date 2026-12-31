@@ -1,41 +1,46 @@
 import { useState } from 'react';
-import { X, Phone, ArrowRight, ShieldCheck, CheckCircle2, Loader2, Info } from 'lucide-react';
+import { X, Mail, Lock, User, LogIn, UserPlus, CheckCircle2, Loader2, Info } from 'lucide-react';
 import { isSupabaseConfigured } from '../lib/supabase';
 
 interface AuthModalProps {
   open: boolean;
   onClose: () => void;
   onGoogleLogin: () => Promise<{ error?: string }>;
-  onSendOtp: (phone: string) => Promise<{ error?: string; normalized: string }>;
-  onVerifyOtp: (phone: string, otp: string, fullName?: string) => Promise<{ error?: string }>;
+  onEmailLogin: (email: string, password: string) => Promise<{ error?: string }>;
+  onEmailSignUp: (
+    fullName: string,
+    email: string,
+    password: string
+  ) => Promise<{ error?: string; message?: string }>;
 }
 
 export function AuthModal({
   open,
   onClose,
   onGoogleLogin,
-  onSendOtp,
-  onVerifyOtp,
+  onEmailLogin,
+  onEmailSignUp,
 }: AuthModalProps) {
-  const [step, setStep] = useState<'input' | 'otp'>('input');
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [normalizedPhone, setNormalizedPhone] = useState('');
-  const [otp, setOtp] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   if (!open) return null;
 
   const resetAndClose = () => {
     setError(null);
-    setStep('input');
-    setOtp('');
+    setInfoMsg(null);
+    setPassword('');
     onClose();
   };
 
   const handleGoogle = async () => {
     setError(null);
+    setInfoMsg(null);
     setBusy(true);
     const res = await onGoogleLogin();
     setBusy(false);
@@ -46,31 +51,30 @@ export function AuthModal({
     }
   };
 
-  const handleSendOtp = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfoMsg(null);
     setBusy(true);
-    const res = await onSendOtp(phone);
-    setBusy(false);
-    if (res.error) {
-      setError(res.error);
-      return;
+    if (mode === 'login') {
+      const res = await onEmailLogin(email, password);
+      setBusy(false);
+      if (res.error) {
+        setError(res.error);
+      } else {
+        resetAndClose();
+      }
+    } else {
+      const res = await onEmailSignUp(fullName, email, password);
+      setBusy(false);
+      if (res.error) {
+        setError(res.error);
+      } else if (res.message) {
+        setInfoMsg(res.message);
+      } else {
+        resetAndClose();
+      }
     }
-    setNormalizedPhone(res.normalized);
-    setStep('otp');
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    const res = await onVerifyOtp(normalizedPhone || phone, otp, fullName);
-    setBusy(false);
-    if (res.error) {
-      setError(res.error);
-      return;
-    }
-    resetAndClose();
   };
 
   return (
@@ -85,7 +89,7 @@ export function AuthModal({
         <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div>
             <h2 id="auth-modal-title" className="text-lg font-bold text-slate-900 dark:text-white">
-              লগইন বা নতুন অ্যাকাউন্ট
+              {mode === 'login' ? 'লগইন করুন' : 'নতুন অ্যাকাউন্ট তৈরি করুন'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               আপনার ব্যক্তিগত অগ্রগতি, বুকমার্ক ও দুর্বল অধ্যায় সংরক্ষণ করুন
@@ -106,9 +110,8 @@ export function AuthModal({
             <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2.5 text-[11.5px] text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <span>
-                <strong>ডেমো প্রিভিউ মোড:</strong> Supabase এখনো সংযুক্ত হয়নি। আপাতত Google বাটনে
-                অ্যাডমিন প্রিভিউ এবং যেকোনো ৪+ সংখ্যার কোড (যেমন ১২৩৪৫৬) দিয়ে ফোন লগইন পরীক্ষা করতে
-                পারবেন।
+                <strong>কানেকশন বাকি:</strong> Vercel/লোকাল <code>.env</code> ফাইলে Supabase Key
+                যোগ করলেই আসল Google SSO ও ইমেইল লগইন চালু হবে।
               </span>
             </div>
           )}
@@ -141,127 +144,146 @@ export function AuthModal({
             <span>Google দিয়ে এক ক্লিকে প্রবেশ করুন</span>
           </button>
 
-          <div className="relative flex items-center py-1">
+          <div className="relative flex items-center py-0.5">
             <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
             <span className="mx-3 shrink-0 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              অথবা মোবাইল নম্বর দিয়ে
+              অথবা ইমেইল ও পাসওয়ার্ড দিয়ে
             </span>
             <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
           </div>
 
-          {step === 'input' ? (
-            <form onSubmit={handleSendOtp} className="space-y-3">
+          {/* Login / Sign Up Switcher */}
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800/80">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setInfoMsg(null);
+              }}
+              className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                mode === 'login'
+                  ? 'bg-white text-[#0D6E5E] shadow-xs dark:bg-slate-700 dark:text-emerald-300'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              লগইন
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signup');
+                setError(null);
+                setInfoMsg(null);
+              }}
+              className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                mode === 'signup'
+                  ? 'bg-white text-[#0D6E5E] shadow-xs dark:bg-slate-700 dark:text-emerald-300'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              নতুন অ্যাকাউন্ট
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {mode === 'signup' && (
               <div>
                 <label
                   htmlFor="auth-fullname"
                   className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  আপনার নাম (নতুন হলে)
-                </label>
-                <input
-                  id="auth-fullname"
-                  name="fullName"
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="যেমন: নাঈমুর রহমান"
-                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base text-slate-800 focus:border-[#0D6E5E] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="auth-phone"
-                  className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                >
-                  মোবাইল নম্বর (বাংলাদেশ)
+                  আপনার নাম
                 </label>
                 <div className="relative">
-                  <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
-                    id="auth-phone"
-                    name="phone"
-                    type="tel"
+                    id="auth-fullname"
+                    name="fullName"
+                    type="text"
                     required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="017XXXXXXXX"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="যেমন: নাঈমুর রহমান"
                     className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3.5 text-base text-slate-800 focus:border-[#0D6E5E] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
+            )}
 
-              {error && (
-                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                  {error}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={busy}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D6E5E] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#095649] disabled:opacity-60"
+            <div>
+              <label
+                htmlFor="auth-email"
+                className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
               >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-                <span>ওটিপি কোড পাঠান</span>
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleVerifyOtp} className="space-y-3">
-              <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>
-                  <strong className="font-en">{normalizedPhone}</strong> নম্বরে ওটিপি পাঠানো হয়েছে।
-                </span>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="auth-otp"
-                  className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                >
-                  ৬ সংখ্যার ওটিপি কোড
-                </label>
+                ইমেইল ঠিকানা
+              </label>
+              <div className="relative">
+                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
-                  id="auth-otp"
-                  name="otp"
-                  type="text"
-                  inputMode="numeric"
+                  id="auth-email"
+                  name="email"
+                  type="email"
                   required
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  placeholder="123456"
-                  className="font-mono-math min-h-[46px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center text-lg font-bold tracking-[0.25em] text-slate-900 focus:border-[#0D6E5E] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@gmail.com"
+                  className="font-en min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3.5 text-base text-slate-800 focus:border-[#0D6E5E] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
+            </div>
 
-              {error && (
-                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                  {error}
-                </p>
+            <div>
+              <label
+                htmlFor="auth-password"
+                className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                পাসওয়ার্ড
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  id="auth-password"
+                  name="password"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="কমপক্ষে ৬ অক্ষর"
+                  className="font-en min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3.5 text-base text-slate-800 focus:border-[#0D6E5E] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+
+            {error && (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                {error}
+              </p>
+            )}
+
+            {infoMsg && (
+              <div className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{infoMsg}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D6E5E] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#095649] disabled:opacity-60"
+            >
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : mode === 'login' ? (
+                <LogIn className="h-4 w-4" />
+              ) : (
+                <UserPlus className="h-4 w-4" />
               )}
-
-              <button
-                type="submit"
-                disabled={busy}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D6E5E] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#095649] disabled:opacity-60"
-              >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-                <span>যাচাই করে প্রবেশ করুন</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStep('input');
-                  setError(null);
-                }}
-                className="w-full py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400"
-              >
-                ← মোবাইল নম্বর পরিবর্তন করুন
-              </button>
-            </form>
-          )}
+              <span>{mode === 'login' ? 'লগইন করুন' : 'অ্যাকাউন্ট তৈরি করুন'}</span>
+            </button>
+          </form>
         </div>
       </div>
     </div>

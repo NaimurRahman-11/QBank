@@ -419,8 +419,8 @@ export default function App() {
             open={authOpen}
             onClose={() => setAuthOpen(false)}
             onGoogleLogin={auth.signInWithGoogle}
-            onSendOtp={auth.sendPhoneOtp}
-            onVerifyOtp={auth.verifyPhoneOtp}
+            onEmailLogin={auth.signInWithEmail}
+            onEmailSignUp={auth.signUpWithEmail}
           />
         )}
 

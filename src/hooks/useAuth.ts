@@ -336,65 +336,93 @@ export function useAuth(
     return {};
   };
 
-  const sendPhoneOtp = async (rawPhone: string): Promise<{ error?: string; normalized: string }> => {
-    const normalized = normalizeBdPhone(rawPhone);
-    if (!/^\+8801[3-9]\d{8}$/.test(normalized)) {
-      return { error: 'সঠিক বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।', normalized };
-    }
-    if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.auth.signInWithOtp({ phone: normalized });
-      return error ? { error: error.message, normalized } : { normalized };
-    }
-    return { normalized };
-  };
-
-  const verifyPhoneOtp = async (
-    rawPhone: string,
-    otp: string,
-    fullName?: string
+  const signInWithEmail = async (
+    email: string,
+    password: string
   ): Promise<{ error?: string }> => {
-    const normalized = normalizeBdPhone(rawPhone);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.includes('@')) {
+      return { error: 'সঠিক ইমেইল ঠিকানা দিন।' };
+    }
+    if (password.length < 6) {
+      return { error: 'পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে।' };
+    }
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.auth.verifyOtp({
-        phone: normalized,
-        token: otp.trim(),
-        type: 'sms',
+      const { error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
       });
-      if (error) return { error: error.message };
-      if (fullName?.trim()) {
-        await supabase.auth.updateUser({ data: { full_name: fullName.trim() } });
-      }
-      return {};
+      return error ? { error: error.message } : {};
     }
-    // Demo mode OTP check (accept any 6 digits or "123456")
-    if (otp.trim().length < 4) {
-      return { error: 'ডেমো মোডে অন্তত ৪ সংখ্যার কোড দিন (যেমন: 123456)।' };
-    }
-    let existing = users.find((u) => u.phone === normalized);
-    if (existing?.status === 'blocked') {
-      return { error: 'এই অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ব্লক করা হয়েছে।' };
-    }
+    // Demo mode sign-in
+    const existing = users.find((u) => u.email?.toLowerCase() === cleanEmail);
     if (!existing) {
-      existing = {
-        id: `demo-${Date.now()}`,
-        fullName: fullName?.trim() || 'বিসিএস পরীক্ষার্থী',
-        email: null,
-        phone: normalized,
-        avatarUrl: null,
-        role: 'user',
-        status: 'active',
-        provider: 'phone',
-        questionsRead: progress.readIds.length,
-        questionsAttempted: Object.keys(progress.answers).length,
-        accuracyPct: 0,
-        examsTaken: progress.examHistory.length,
-        lastActiveAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-      };
-      saveDemoUsers([existing, ...users]);
+      return { error: 'এই ইমেইলে কোনো ডেমো অ্যাকাউন্ট নেই — ‘নতুন অ্যাকাউন্ট’ ট্যাবে সাইন আপ করুন।' };
+    }
+    if (existing.status === 'blocked') {
+      return { error: 'এই অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ব্লক করা হয়েছে।' };
     }
     setCurrentUser(existing);
     localStorage.setItem(DEMO_SESSION_KEY, existing.id);
+    return {};
+  };
+
+  const signUpWithEmail = async (
+    fullName: string,
+    email: string,
+    password: string
+  ): Promise<{ error?: string; message?: string }> => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!fullName.trim()) {
+      return { error: 'অনুগ্রহ করে আপনার নাম লিখুন।' };
+    }
+    if (!cleanEmail.includes('@')) {
+      return { error: 'সঠিক ইমেইল ঠিকানা দিন।' };
+    }
+    if (password.length < 6) {
+      return { error: 'পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে।' };
+    }
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          emailRedirectTo: window.location.origin,
+          data: { full_name: fullName.trim() },
+        },
+      });
+      if (error) return { error: error.message };
+      if (!data.session) {
+        return {
+          message: 'আপনার ইমেইলে একটি নিশ্চিতকরণ লিংক পাঠানো হয়েছে। ইমেইল যাচাই করে লগইন করুন।',
+        };
+      }
+      return {};
+    }
+    // Demo mode sign-up
+    const exists = users.some((u) => u.email?.toLowerCase() === cleanEmail);
+    if (exists) {
+      return { error: 'এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা হয়েছে—লগইন করুন।' };
+    }
+    const created: AppUserProfile = {
+      id: `demo-${Date.now()}`,
+      fullName: fullName.trim(),
+      email: cleanEmail,
+      phone: null,
+      avatarUrl: null,
+      role: 'user',
+      status: 'active',
+      provider: 'email',
+      questionsRead: progress.readIds.length,
+      questionsAttempted: Object.keys(progress.answers).length,
+      accuracyPct: 0,
+      examsTaken: progress.examHistory.length,
+      lastActiveAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    saveDemoUsers([created, ...users]);
+    setCurrentUser(created);
+    localStorage.setItem(DEMO_SESSION_KEY, created.id);
     return {};
   };
 
@@ -501,8 +529,8 @@ export function useAuth(
     users,
     invitations,
     signInWithGoogle,
-    sendPhoneOtp,
-    verifyPhoneOtp,
+    signInWithEmail,
+    signUpWithEmail,
     signOut,
     updateUserRole,
     toggleBlockUser,
