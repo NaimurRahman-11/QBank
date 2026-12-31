@@ -529,10 +529,17 @@ export function StudyView({
         </div>
       ) : (
         <div className="space-y-4">
-          {visibleList.map((q) => (
+          {visibleList.map((q, idx) => (
             <QuestionCard
               key={q.id}
               question={q}
+              displayNumber={
+                collectionBanner
+                  ? layoutMode === 'single'
+                    ? singleIndex + 1
+                    : (safePage - 1) * PAGE_SIZE + idx + 1
+                  : undefined
+              }
               answer={progress.answers[q.id]}
               isRead={progress.readIds.includes(q.id)}
               isBookmarked={progress.bookmarks.includes(q.id)}

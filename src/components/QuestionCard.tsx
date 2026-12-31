@@ -32,6 +32,7 @@ import { TriangleDiagram } from './TriangleDiagram';
 
 interface QuestionCardProps {
   question: Question;
+  displayNumber?: number;
   answer?: UserAnswerRecord;
   isRead: boolean;
   isBookmarked: boolean;
@@ -88,6 +89,7 @@ const VERDICT_META: Record<
 
 export function QuestionCard({
   question,
+  displayNumber,
   answer,
   isRead,
   isBookmarked,
@@ -147,10 +149,11 @@ export function QuestionCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-5 dark:border-slate-800/80 dark:bg-slate-900/40">
         <div className="flex flex-wrap items-center gap-2">
           <span className="bn-num inline-flex h-6 min-w-[2.25rem] items-center justify-center rounded-lg bg-slate-900 px-2 text-xs font-bold text-white dark:bg-slate-700">
-            {toBanglaDigits(question.number)}
+            {toBanglaDigits(displayNumber ?? question.number)}
           </span>
           <span className="bn-num rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
             {examIdToLabelBn(question.examId)}
+            {displayNumber !== undefined && ` • মূল প্রশ্ন ${toBanglaDigits(question.number)}`}
           </span>
           <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${sm.badgeClass}`}>
             {sm.shortBn}
