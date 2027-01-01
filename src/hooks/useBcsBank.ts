@@ -7,35 +7,58 @@ import type {
 } from '../types/question';
 import { BCS_10_QUESTIONS } from '../data/bcs/bcs10';
 
-export function useBcsBank() {
+export function useBcsBank(initialEdition = 10) {
   const [manifest, setManifest] = useState<BcsManifest | null>(null);
   const [chapters, setChapters] = useState<GlobalChapterEntry[]>([]);
-  const [selectedEdition, setSelectedEdition] = useState<number>(10);
-  const [editionQuestions, setEditionQuestions] = useState<Question[]>(BCS_10_QUESTIONS);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [loadingMessage, setLoadingMessage] = useState<string>('');
+  const [selectedEdition, setSelectedEdition] = useState<number>(initialEdition);
+  const [editionQuestions, setEditionQuestions] = useState<Question[]>(
+    initialEdition === 10 ? BCS_10_QUESTIONS : []
+  );
+  const [loading, setLoading] = useState<boolean>(initialEdition !== 10);
+  const [loadingMessage, setLoadingMessage] = useState<string>(
+    initialEdition !== 10 ? `${initialEdition}তম বিসিএস প্রশ্ন লোড হচ্ছে...` : ''
+  );
 
   // In-memory edition cache
   const cacheRef = useRef<Map<number, Question[]>>(new Map([[10, BCS_10_QUESTIONS]]));
 
   useEffect(() => {
     let active = true;
-    Promise.all([
+    const tasks: Promise<unknown>[] = [
       fetch('/data/bcs/manifest.json').then((r) => r.json() as Promise<BcsManifest>),
       fetch('/data/bcs/chapters.json').then((r) => r.json() as Promise<GlobalChapterEntry[]>),
-    ])
-      .then(([m, c]) => {
+    ];
+    if (initialEdition !== 10) {
+      tasks.push(
+        fetch(`/data/bcs/bcs-${initialEdition}.json`).then((r) =>
+          r.ok ? (r.json() as Promise<Question[]>) : BCS_10_QUESTIONS
+        )
+      );
+    }
+    Promise.all(tasks)
+      .then(([m, c, initQs]) => {
         if (!active) return;
-        setManifest(m);
-        setChapters(c);
+        setManifest(m as BcsManifest);
+        setChapters(c as GlobalChapterEntry[]);
+        if (initialEdition !== 10 && Array.isArray(initQs)) {
+          cacheRef.current.set(initialEdition, initQs as Question[]);
+          setEditionQuestions(initQs as Question[]);
+          setLoading(false);
+          setLoadingMessage('');
+        }
       })
       .catch(() => {
-        // Fallback keeps 10th BCS working offline
+        if (active && initialEdition !== 10) {
+          setEditionQuestions(BCS_10_QUESTIONS);
+          setSelectedEdition(10);
+          setLoading(false);
+          setLoadingMessage('');
+        }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialEdition]);
 
   const fetchEdition = useCallback(async (num: number): Promise<Question[]> => {
     const cached = cacheRef.current.get(num);

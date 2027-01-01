@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { Loader2, Ban, LogOut } from 'lucide-react';
 import type { Question, SubjectKey } from './types/question';
 import { useProgress, useTheme } from './hooks/useLocalStorage';
@@ -44,7 +44,63 @@ function ViewFallback() {
   );
 }
 
+function parseRouteFromLocation(): {
+  tab: AppTab;
+  edition: number;
+  subject: SubjectKey | null;
+  topic: string | null;
+  mode: 'repeats' | null;
+} {
+  if (typeof window === 'undefined') {
+    return { tab: 'dashboard', edition: 10, subject: null, topic: null, mode: null };
+  }
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  const hash = window.location.hash;
+  let tab: AppTab = 'dashboard';
+  if (path === '/admin' || hash === '#/admin') tab = 'admin';
+  else if (path === '/chapters') tab = 'chapters';
+  else if (path === '/study') tab = 'study';
+  else if (path === '/exam') tab = 'exam';
+  else if (path === '/saved') tab = 'saved';
+
+  const sp = new URLSearchParams(window.location.search);
+  const edNum = Number(sp.get('edition'));
+  const edition = Number.isInteger(edNum) && edNum >= 10 && edNum <= 50 ? edNum : 10;
+  const subject = (sp.get('subject') as SubjectKey) || null;
+  const topic = sp.get('topic') || null;
+  const mode = sp.get('mode') === 'repeats' ? 'repeats' : null;
+  return { tab, edition, subject, topic, mode };
+}
+
+function buildRouteUrl(
+  tab: AppTab,
+  opts?: {
+    edition?: number;
+    subject?: SubjectKey;
+    topic?: string;
+    mode?: 'repeats';
+  }
+): string {
+  const path = tab === 'dashboard' ? '/' : `/${tab}`;
+  const sp = new URLSearchParams();
+  if (opts?.mode === 'repeats' && tab === 'study') {
+    sp.set('mode', 'repeats');
+  } else if (opts?.subject && opts?.topic && tab === 'study') {
+    sp.set('subject', opts.subject);
+    sp.set('topic', opts.topic);
+  } else if (
+    opts?.edition &&
+    opts.edition !== 10 &&
+    (tab === 'dashboard' || tab === 'study' || tab === 'exam')
+  ) {
+    sp.set('edition', String(opts.edition));
+  }
+  const qs = sp.toString();
+  return `${path}${qs ? `?${qs}` : ''}`;
+}
+
 export default function App() {
+  const initialRoute = useMemo(() => parseRouteFromLocation(), []);
   const { dark, toggleDark } = useTheme();
   const {
     progress,
@@ -75,45 +131,113 @@ export default function App() {
     loadChapterQuestions,
     loadAllCachedQuestions,
     loadAllRepeatedQuestions,
-  } = useBcsBank();
+  } = useBcsBank(initialRoute.edition);
 
-  const [activeTab, setActiveTab] = useState<AppTab>(() => {
-    if (typeof window !== 'undefined') {
-      if (window.location.pathname === '/admin' || window.location.hash === '#/admin') {
-        return 'admin';
+  const [activeTab, setActiveTab] = useState<AppTab>(initialRoute.tab);
+  const restoredCollectionRef = useRef(false);
+
+  const navigateTab = useCallback(
+    (
+      tab: AppTab,
+      opts?: {
+        edition?: number;
+        subject?: SubjectKey;
+        topic?: string;
+        mode?: 'repeats';
+        replace?: boolean;
       }
-    }
-    return 'dashboard';
-  });
-
-  // Sync browser back/forward for /admin route
-  useEffect(() => {
-    const onPop = () => {
-      if (window.location.pathname === '/admin' || window.location.hash === '#/admin') {
-        setActiveTab('admin');
-      } else if (activeTab === 'admin') {
-        setActiveTab('dashboard');
+    ) => {
+      setActiveTab(tab);
+      const nextUrl = buildRouteUrl(tab, {
+        edition: opts?.edition ?? selectedEdition,
+        subject: opts?.subject,
+        topic: opts?.topic,
+        mode: opts?.mode,
+      });
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (nextUrl !== currentUrl) {
+        if (opts?.replace) {
+          window.history.replaceState({}, '', nextUrl);
+        } else {
+          window.history.pushState({}, '', nextUrl);
+        }
       }
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, [activeTab]);
-
-  const navigateTab = useCallback((tab: AppTab) => {
-    setActiveTab(tab);
-    if (tab === 'admin') {
-      window.history.pushState({}, '', '/admin');
-    } else if (window.location.pathname === '/admin') {
-      window.history.pushState({}, '', '/');
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [selectedEdition]
+  );
 
   const [customCollection, setCustomCollection] = useState<{
     title: string;
     subtitle: string;
     questions: Question[];
   } | null>(null);
+
+  // Restore exact chapter or repeated-questions view on page reload
+  useEffect(() => {
+    if (restoredCollectionRef.current) return;
+    if (initialRoute.tab !== 'study') return;
+
+    if (initialRoute.mode === 'repeats' && manifest) {
+      restoredCollectionRef.current = true;
+      loadAllRepeatedQuestions().then((qs) => {
+        setCustomCollection({
+          title: 'সকল পুনরাবৃত্ত বিসিএস প্রশ্ন (১০ম–৫০তম)',
+          subtitle: `একাধিক বিসিএস প্রিলিমিনারি পরীক্ষায় সরাসরি আসা মোট ${toBanglaDigits(qs.length)}টি অতি গুরুত্বপূর্ণ প্রশ্ন`,
+          questions: qs,
+        });
+        setStudyRevealAll(true);
+      });
+    } else if (initialRoute.subject && initialRoute.topic && chapters.length > 0) {
+      restoredCollectionRef.current = true;
+      loadChapterQuestions(initialRoute.subject, initialRoute.topic).then((qs) => {
+        setCustomCollection({
+          title: `অধ্যায়ভিত্তিক অনুশীলন: ${initialRoute.topic}`,
+          subtitle: `১০ম–৫০তম বিসিএস থেকে মোট ${toBanglaDigits(qs.length)}টি প্রশ্ন একত্র করা হয়েছে (নতুন থেকে পুরোনো ক্রমে)`,
+          questions: qs,
+        });
+      });
+    }
+  }, [
+    initialRoute,
+    manifest,
+    chapters,
+    loadChapterQuestions,
+    loadAllRepeatedQuestions,
+  ]);
+
+  // Sync browser Back / Forward across all tabs & routes
+  useEffect(() => {
+    const onPop = () => {
+      const r = parseRouteFromLocation();
+      setActiveTab(r.tab);
+      if (r.tab === 'study' && r.mode === 'repeats') {
+        loadAllRepeatedQuestions().then((qs) => {
+          setCustomCollection({
+            title: 'সকল পুনরাবৃত্ত বিসিএস প্রশ্ন (১০ম–৫০তম)',
+            subtitle: `একাধিক বিসিএস প্রিলিমিনারি পরীক্ষায় সরাসরি আসা মোট ${toBanglaDigits(qs.length)}টি অতি গুরুত্বপূর্ণ প্রশ্ন`,
+            questions: qs,
+          });
+          setStudyRevealAll(true);
+        });
+      } else if (r.tab === 'study' && r.subject && r.topic) {
+        loadChapterQuestions(r.subject, r.topic).then((qs) => {
+          setCustomCollection({
+            title: `অধ্যায়ভিত্তিক অনুশীলন: ${r.topic}`,
+            subtitle: `১০ম–৫০তম বিসিএস থেকে মোট ${toBanglaDigits(qs.length)}টি প্রশ্ন একত্র করা হয়েছে (নতুন থেকে পুরোনো ক্রমে)`,
+            questions: qs,
+          });
+        });
+      } else {
+        setCustomCollection(null);
+        if (r.edition !== selectedEdition) {
+          selectEdition(r.edition);
+        }
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [selectedEdition, selectEdition, loadChapterQuestions, loadAllRepeatedQuestions]);
 
   const [studySubject, setStudySubject] = useState<SubjectKey | 'all'>('all');
   const [studyTopic, setStudyTopic] = useState<string>('');
@@ -135,10 +259,12 @@ export default function App() {
       setStudySort('number');
       setStudyStatus('all');
       if (openStudy) {
-        navigateTab('study');
+        navigateTab('study', { edition: num });
+      } else {
+        navigateTab(activeTab, { edition: num, replace: true });
       }
     },
-    [selectEdition, navigateTab]
+    [selectEdition, navigateTab, activeTab]
   );
 
   const handleJumpToStudy = useCallback(
@@ -157,9 +283,9 @@ export default function App() {
       setStudyStatus(opts?.status ?? 'all');
       setStudyRevealAll(opts?.revealAll ?? false);
       setFocusQuestion(opts?.questionNumber ?? null);
-      navigateTab('study');
+      navigateTab('study', { edition: selectedEdition });
     },
-    [navigateTab]
+    [navigateTab, selectedEdition]
   );
 
   const handlePracticeGlobalChapter = useCallback(
@@ -175,7 +301,7 @@ export default function App() {
       setStudySort('number');
       setStudyStatus('all');
       setStudyRevealAll(false);
-      navigateTab('study');
+      navigateTab('study', { subject, topic });
     },
     [loadChapterQuestions, navigateTab]
   );
@@ -192,7 +318,7 @@ export default function App() {
     setStudySort('number');
     setStudyStatus('all');
     setStudyRevealAll(true);
-    navigateTab('study');
+    navigateTab('study', { mode: 'repeats' });
   }, [loadAllRepeatedQuestions, navigateTab]);
 
   const handleReviewQuestion = useCallback(
@@ -370,7 +496,10 @@ export default function App() {
                   ? {
                       title: customCollection.title,
                       subtitle: customCollection.subtitle,
-                      onClear: () => setCustomCollection(null),
+                      onClear: () => {
+                      setCustomCollection(null);
+                      navigateTab('study', { edition: selectedEdition, replace: true });
+                    },
                     }
                   : null
               }

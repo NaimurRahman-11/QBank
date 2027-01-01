@@ -561,14 +561,20 @@ export function useAuth(
         setAuthLoading(false);
       }
 
-      // Clean OAuth tokens / PKCE ?code= from URL once session is established
+      // Clean OAuth tokens / PKCE ?code= from URL once session is established while preserving the current route!
       try {
         const hasOAuthParams =
           window.location.search.includes('code=') ||
+          window.location.search.includes('error=') ||
           window.location.hash.includes('access_token=');
         if (hasOAuthParams) {
-          const cleanPath = window.location.pathname === '/admin' ? '/admin' : '/';
-          window.history.replaceState({}, '', cleanPath);
+          const url = new URL(window.location.href);
+          url.searchParams.delete('code');
+          url.searchParams.delete('error');
+          url.searchParams.delete('error_description');
+          const cleanSearch = url.searchParams.toString();
+          const cleanUrl = `${url.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`;
+          window.history.replaceState({}, '', cleanUrl);
         }
       } catch {
         // ignore
