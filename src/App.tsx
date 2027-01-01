@@ -480,6 +480,7 @@ export default function App() {
               editionQuestions={editionQuestions}
               selectedEdition={selectedEdition}
               progress={progress}
+              duplicateAliases={manifest?.duplicateAliases}
               onPracticeGlobalChapter={handlePracticeGlobalChapter}
             />
           )}

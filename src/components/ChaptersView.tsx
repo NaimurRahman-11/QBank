@@ -23,6 +23,7 @@ interface ChaptersViewProps {
   editionQuestions: Question[];
   selectedEdition: number;
   progress: UserProgressState;
+  duplicateAliases?: Record<string, string[]>;
   onPracticeGlobalChapter: (subject: SubjectKey, topic: string) => void;
 }
 
@@ -31,6 +32,7 @@ export function ChaptersView({
   editionQuestions,
   selectedEdition,
   progress,
+  duplicateAliases,
   onPracticeGlobalChapter,
 }: ChaptersViewProps) {
   const [selectedSubject, setSelectedSubject] = useState<SubjectKey | 'all'>('all');
@@ -77,6 +79,17 @@ export function ChaptersView({
 
   const readSet = useMemo(() => new Set(progress.readIds), [progress.readIds]);
 
+  // Count a question as read if it OR any exact repeat copy across all 37 BCS editions was read
+  const isReadAnyEdition = useCallback(
+    (id: string) => {
+      if (readSet.has(id) || progress.answers[id] !== undefined) return true;
+      const aliases = duplicateAliases?.[id];
+      if (!aliases) return false;
+      return aliases.some((aid) => readSet.has(aid) || progress.answers[aid] !== undefined);
+    },
+    [readSet, progress.answers, duplicateAliases]
+  );
+
   // Group chapters cleanly under official BCS subjects
   const subjectGroups = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -107,9 +120,9 @@ export function ChaptersView({
       const totalRepeats = items.reduce((s, c) => s + c.repeatCount, 0);
       const totalRead = items.reduce((s, c) => {
         if (c.questionIds) {
-          return s + c.questionIds.filter((id) => readSet.has(id)).length;
+          return s + c.questionIds.filter((id) => isReadAnyEdition(id)).length;
         }
-        return s + editionQuestions.filter((q) => q.subject === c.subject && q.topic === c.topic && readSet.has(q.id)).length;
+        return s + editionQuestions.filter((q) => q.subject === c.subject && q.topic === c.topic && isReadAnyEdition(q.id)).length;
       }, 0);
       return { meta, items, totalQuestions, totalRepeats, totalRead };
     }).filter(Boolean) as {
@@ -119,7 +132,7 @@ export function ChaptersView({
       totalRepeats: number;
       totalRead: number;
     }[];
-  }, [allEntries, search, selectedSubject, onlyRepeats, readSet, editionQuestions]);
+  }, [allEntries, search, selectedSubject, onlyRepeats, isReadAnyEdition, editionQuestions]);
 
   const toggleSubject = (key: SubjectKey) => {
     setExpandedSubject((prev) => {
@@ -341,9 +354,9 @@ export function ChaptersView({
                         const firstEd = c.editions[0];
                         const lastEd = c.editions[c.editions.length - 1];
                         const readCount = c.questionIds
-                          ? c.questionIds.filter((id) => readSet.has(id)).length
+                          ? c.questionIds.filter((id) => isReadAnyEdition(id)).length
                           : editionQuestions.filter(
-                              (q) => q.subject === c.subject && q.topic === c.topic && readSet.has(q.id)
+                              (q) => q.subject === c.subject && q.topic === c.topic && isReadAnyEdition(q.id)
                             ).length;
                         const pct = c.totalCount > 0 ? Math.min(100, Math.round((readCount / c.totalCount) * 100)) : 0;
                         const isComplete = c.totalCount > 0 && readCount >= c.totalCount;

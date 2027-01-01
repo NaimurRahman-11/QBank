@@ -109,6 +109,26 @@ export function StudyView({
     setPinnedIds(new Set());
   }, [initialSubject, initialTopic, initialSort, initialStatus, initialRevealAll, questions]);
 
+  // Resolve effective answer & read status (including exact repeat copies completed across any of the 37 BCS editions!)
+  const readSet = useMemo(() => new Set(progress.readIds), [progress.readIds]);
+
+  const getEffectiveStatus = (q: Question) => {
+    const directAns = progress.answers[q.id];
+    const directRead = readSet.has(q.id);
+    if (directAns || directRead) {
+      return { ans: directAns, isRead: directRead || Boolean(directAns), viaAlias: null as string | null };
+    }
+    const aliases = duplicateAliases?.[q.id] ?? [];
+    for (const aid of aliases) {
+      const aAns = progress.answers[aid];
+      const aRead = readSet.has(aid);
+      if (aAns || aRead) {
+        return { ans: aAns, isRead: true, viaAlias: aid };
+      }
+    }
+    return { ans: undefined, isRead: false, viaAlias: null as string | null };
+  };
+
   const filtered = useMemo(() => {
     const qLower = search.trim().toLowerCase();
     const list = questions.filter((q) => {
@@ -116,9 +136,10 @@ export function StudyView({
       if (topic && q.topic !== topic) return false;
       if (difficulty !== 'all' && getDifficulty(q) !== difficulty) return false;
 
-      const ans = progress.answers[q.id];
+      const eff = getEffectiveStatus(q);
+      const ans = eff.ans;
       const bookmarked = progress.bookmarks.includes(q.id);
-      const isRead = progress.readIds.includes(q.id);
+      const isRead = eff.isRead;
       const isPinned = pinnedIds.has(q.id);
       if (!isPinned) {
         if (status === 'unread' && isRead) return false;
@@ -162,7 +183,8 @@ export function StudyView({
       list.sort((a, b) => b.stats.skipPct - a.stats.skipPct);
     }
     return list;
-  }, [questions, search, subject, topic, difficulty, status, sortBy, progress, collectionBanner, pinnedIds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questions, search, subject, topic, difficulty, status, sortBy, progress, collectionBanner, pinnedIds, readSet, duplicateAliases]);
 
   useEffect(() => {
     if (initialFocusQuestion === null) return;
@@ -226,26 +248,6 @@ export function StudyView({
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 80);
     }
-  };
-
-  // Resolve effective answer & read status (including exact repeat copies completed in chapter practice!)
-  const readSet = useMemo(() => new Set(progress.readIds), [progress.readIds]);
-
-  const getEffectiveStatus = (q: Question) => {
-    const directAns = progress.answers[q.id];
-    const directRead = readSet.has(q.id);
-    if (directAns || directRead) {
-      return { ans: directAns, isRead: directRead || Boolean(directAns), viaAlias: null as string | null };
-    }
-    const aliases = duplicateAliases?.[q.id] ?? [];
-    for (const aid of aliases) {
-      const aAns = progress.answers[aid];
-      const aRead = readSet.has(aid);
-      if (aAns || aRead) {
-        return { ans: aAns, isRead: true, viaAlias: aid };
-      }
-    }
-    return { ans: undefined, isRead: false, viaAlias: null as string | null };
   };
 
   // Summary counts & overall coverage bar for the color-coded question grid legend
