@@ -82,7 +82,7 @@ export function StudyView({
   const [layoutMode, setLayoutMode] = useState<'list' | 'single'>('list');
   const [page, setPage] = useState(1);
   const [singleIndex, setSingleIndex] = useState(0);
-  const [jumpOpen, setJumpOpen] = useState(false);
+  const [jumpOpen, setJumpOpen] = useState(true);
   // Keep questions in place right after answering / marking read so users can inspect correctness & explanations!
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => new Set());
 
@@ -166,10 +166,13 @@ export function StudyView({
     if (initialFocusQuestion === null) return;
     const idx = filtered.findIndex((q) => q.number === initialFocusQuestion);
     if (idx >= 0) {
+      const targetQ = filtered[idx];
       setPage(Math.floor(idx / PAGE_SIZE) + 1);
       setSingleIndex(idx);
       setTimeout(() => {
-        const el = document.getElementById(`question-${initialFocusQuestion}`);
+        const el =
+          document.getElementById(`question-${targetQ.id}`) ||
+          document.querySelector(`[data-qnum="${initialFocusQuestion}"]`);
         el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 80);
     }
@@ -204,25 +207,40 @@ export function StudyView({
     status !== 'all' ||
     sortBy !== 'number';
 
-  const jumpToNumber = (num: number) => {
+  const jumpToQuestion = (q: Question, idxInAll: number) => {
     setSubject('all');
     setTopic('');
     setDifficulty('all');
     setStatus('all');
     setSearch('');
     setSortBy('number');
-    const idx = questions.findIndex((q) => q.number === num);
-    if (idx >= 0) {
-      setPage(Math.floor(idx / PAGE_SIZE) + 1);
-      setSingleIndex(idx);
-      setJumpOpen(false);
+    setPinnedIds(new Set());
+    if (idxInAll >= 0) {
+      setPage(Math.floor(idxInAll / PAGE_SIZE) + 1);
+      setSingleIndex(idxInAll);
       setTimeout(() => {
         document
-          .getElementById(`question-${num}`)
+          .getElementById(`question-${q.id}`)
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 80);
     }
   };
+
+  // Summary counts for the color-coded question grid legend
+  const gridStats = useMemo(() => {
+    let correct = 0;
+    let wrong = 0;
+    let readOnly = 0;
+    let cancelled = 0;
+    for (const q of questions) {
+      const ans = progress.answers[q.id];
+      if (q.isCancelled) cancelled++;
+      else if (ans?.isCorrect) correct++;
+      else if (ans && !ans.isCorrect) wrong++;
+      else if (progress.readIds.includes(q.id)) readOnly++;
+    }
+    return { correct, wrong, readOnly, cancelled };
+  }, [questions, progress.answers, progress.readIds]);
 
   return (
     <div className="space-y-4">
@@ -477,49 +495,70 @@ export function StudyView({
           </span>
         </div>
 
-        {/* Collapsible 1-100 Jump Palette */}
-        {jumpOpen && (
+        {/* Color-Coded Question Jump Grid */}
+        {jumpOpen && questions.length > 0 && (
           <div className="animate-panel-reveal mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span>যে কোনো প্রশ্নে সরাসরি যেতে ক্লিক করুন:</span>
-              <div className="flex items-center gap-3">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                সরাসরি প্রশ্নে যেতে বক্সে ক্লিক করুন:
+              </span>
+              <div className="bn-num flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> সঠিক
+                  <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> সঠিক ({toBanglaDigits(gridStats.correct)})
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> ভুল
+                  <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> ভুল ({toBanglaDigits(gridStats.wrong)})
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-blue-400" /> পড়া হয়েছে
+                  <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> পড়া ({toBanglaDigits(gridStats.readOnly)})
                 </span>
+                {gridStats.cancelled > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-purple-500" /> বাতিল ({toBanglaDigits(gridStats.cancelled)})
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-purple-500" /> বাতিল
+                  <span className="h-2.5 w-2.5 rounded-sm bg-slate-200 dark:bg-slate-700" /> বাকি
                 </span>
               </div>
             </div>
-            <div className="grid grid-cols-10 gap-1.5 sm:grid-cols-20">
-              {questions.map((q) => {
+            <div className="grid max-h-[168px] grid-cols-[repeat(auto-fill,minmax(36px,1fr))] gap-1.5 overflow-y-auto pr-0.5 sm:max-h-[200px]">
+              {questions.map((q, idx) => {
                 const ans = progress.answers[q.id];
                 const isRead = progress.readIds.includes(q.id);
+                const isBookmarked = progress.bookmarks.includes(q.id);
+                const displayNum = collectionBanner ? idx + 1 : q.number;
+                const isCurrent =
+                  layoutMode === 'single' && filtered[safeSingleIndex]?.id === q.id;
+
                 let cls =
-                  'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300';
+                  'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700';
                 if (q.isCancelled) {
-                  cls = 'bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-200';
+                  cls = 'bg-purple-500 text-white hover:bg-purple-600';
                 } else if (ans?.isCorrect) {
-                  cls = 'bg-emerald-500 text-white';
+                  cls = 'bg-emerald-500 text-white hover:bg-emerald-600';
                 } else if (ans && !ans.isCorrect) {
-                  cls = 'bg-rose-500 text-white';
+                  cls = 'bg-rose-500 text-white hover:bg-rose-600';
                 } else if (isRead) {
-                  cls = 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200';
+                  cls = 'bg-sky-500 text-white hover:bg-sky-600';
                 }
+
                 return (
                   <button
                     key={q.id}
                     type="button"
-                    onClick={() => jumpToNumber(q.number)}
-                    className={`bn-num h-7 rounded-md text-[11px] font-semibold transition hover:scale-105 ${cls}`}
+                    title={`${collectionBanner ? `প্রশ্ন ${toBanglaDigits(displayNum)} (${q.examId.replace('bcs-', '')}তম • মূল ${toBanglaDigits(q.number)})` : `প্রশ্ন ${toBanglaDigits(q.number)}`}${isBookmarked ? ' • বুকমার্ক করা' : ''}`}
+                    onClick={() => jumpToQuestion(q, idx)}
+                    className={`bn-num relative flex h-8 items-center justify-center rounded-lg text-[11.5px] font-bold transition hover:scale-105 ${cls} ${
+                      isCurrent
+                        ? 'ring-2 ring-slate-900 ring-offset-1 dark:ring-white dark:ring-offset-[#151C24]'
+                        : ''
+                    }`}
                   >
-                    {toBanglaDigits(q.number)}
+                    {toBanglaDigits(displayNum)}
+                    {isBookmarked && (
+                      <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber-300 ring-1 ring-amber-600" />
+                    )}
                   </button>
                 );
               })}

@@ -150,7 +150,8 @@ export function QuestionCard({
 
   return (
     <article
-      id={`question-${question.number}`}
+      id={`question-${question.id}`}
+      data-qnum={question.number}
       className="surface-card scroll-mt-32 overflow-hidden rounded-2xl shadow-xs transition-shadow hover:shadow-sm"
     >
       {/* Card Header */}
