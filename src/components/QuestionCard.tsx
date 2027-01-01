@@ -559,22 +559,31 @@ export function QuestionCard({
                       </div>
 
                       <div className="bn-num mt-2.5 space-y-1.5 text-xs leading-relaxed">
-                        <p className="text-slate-700 dark:text-slate-200">
-                          <span className="font-bold text-slate-900 dark:text-white">
-                            {/বিসিএস-এ সঠিক উত্তর:|বিসিএস প্রশ্নে উল্লিখিত:|বিসিএস পরীক্ষায় অপশন হিসেবে এসেছে|অন্য কোনো বিসিএস/.test(
-                              opt.identity
-                            )
-                              ? 'বিসিএস তথ্য: '
-                              : 'পরিচিতি: '}
-                          </span>
-                          {opt.identity}
-                        </p>
-                        <p className="text-slate-700 dark:text-slate-200">
-                          <span className="font-bold text-slate-900 dark:text-white">
-                            কারণ:{' '}
-                          </span>
-                          {opt.reason}
-                        </p>
+                        {opt.identity && (
+                          <p className="text-slate-700 dark:text-slate-200">
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              {/বিসিএস-এ সঠিক উত্তর:|বিসিএস প্রশ্নে উল্লিখিত:|বিসিএস পরীক্ষায় অপশন হিসেবে এসেছে|অন্য কোনো বিসিএস/.test(
+                                opt.identity
+                              )
+                                ? 'বিসিএস তথ্য: '
+                                : 'পরিচিতি: '}
+                            </span>
+                            {opt.identity}
+                          </p>
+                        )}
+                        {opt.reason && (
+                          <p className="text-slate-700 dark:text-slate-200">
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              {opt.verdict === 'correct' ? 'কেন সঠিক: ' : 'প্রাসঙ্গিক ব্যাখ্যা: '}
+                            </span>
+                            {opt.reason}
+                          </p>
+                        )}
+                        {!opt.identity && !opt.reason && !opt.extraFact && (
+                          <p className="text-[11.5px] italic text-slate-500 dark:text-slate-400">
+                            এই অপশনটির বিস্তারিত বিশ্লেষণ ও অন্যান্য বিসিএস মিল পাওয়া যায়নি।
+                          </p>
+                        )}
                         {opt.extraFact && (
                           <div className="mt-2 rounded-lg bg-white/75 px-2.5 py-1.5 text-[11.5px] text-slate-700 ring-1 ring-slate-200/70 dark:bg-slate-900/60 dark:text-slate-300 dark:ring-slate-700/70">
                             <span className="font-bold text-[#0D6E5E] dark:text-emerald-400">
