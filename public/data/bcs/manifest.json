@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2027-01-01T08:55:24.282Z",
+  "generatedAt": "2027-01-01T08:58:30.779Z",
   "totalEditions": 37,
   "totalQuestions": 5010,
-  "totalWithExplanation": 1106,
+  "totalWithExplanation": 1166,
   "totalRepeatedQuestions": 220,
   "missingEditions": [
     16,
@@ -456,7 +456,7 @@
       "cancelledCount": 6,
       "avgCorrectPct": 66,
       "repeatCount": 5,
-      "withExplanationCount": 7,
+      "withExplanationCount": 11,
       "analysisLevel": "smart",
       "pdfUrl": null,
       "subjectCounts": {
@@ -673,7 +673,7 @@
       "cancelledCount": 3,
       "avgCorrectPct": 61,
       "repeatCount": 5,
-      "withExplanationCount": 10,
+      "withExplanationCount": 11,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/22th_bcs_question_solution_pdf_3f7055a3c2.pdf",
       "subjectCounts": {
@@ -698,7 +698,7 @@
       "cancelledCount": 8,
       "avgCorrectPct": 61,
       "repeatCount": 6,
-      "withExplanationCount": 6,
+      "withExplanationCount": 11,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/24th_bcs_suspended_question_solution_pdf_970f6d696a.pdf",
       "subjectCounts": {
@@ -746,7 +746,7 @@
       "cancelledCount": 12,
       "avgCorrectPct": 53,
       "repeatCount": 17,
-      "withExplanationCount": 12,
+      "withExplanationCount": 23,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/26th_bcs_question_solution_pdf_f08170103d.pdf",
       "subjectCounts": {
@@ -770,7 +770,7 @@
       "cancelledCount": 2,
       "avgCorrectPct": 63,
       "repeatCount": 8,
-      "withExplanationCount": 11,
+      "withExplanationCount": 13,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/28th_bcs_question_solution_pdf_655f0d93b5.pdf",
       "subjectCounts": {
@@ -794,7 +794,7 @@
       "cancelledCount": 3,
       "avgCorrectPct": 70,
       "repeatCount": 4,
-      "withExplanationCount": 6,
+      "withExplanationCount": 10,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/29th_bcs_question_solution_pdf_fc7a4dda1f.pdf",
       "subjectCounts": {
@@ -818,7 +818,7 @@
       "cancelledCount": 5,
       "avgCorrectPct": 66,
       "repeatCount": 6,
-      "withExplanationCount": 12,
+      "withExplanationCount": 13,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/30th_bcs_question_solution_pdf_9211bab958.pdf",
       "subjectCounts": {
@@ -843,7 +843,7 @@
       "cancelledCount": 2,
       "avgCorrectPct": 61,
       "repeatCount": 4,
-      "withExplanationCount": 7,
+      "withExplanationCount": 9,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/31th_bcs_question_solution_pdf_03536f21f8.pdf",
       "subjectCounts": {
@@ -939,7 +939,7 @@
       "cancelledCount": 4,
       "avgCorrectPct": 59,
       "repeatCount": 13,
-      "withExplanationCount": 15,
+      "withExplanationCount": 19,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/35_bcs_05a4dc08c0.pdf",
       "subjectCounts": {
@@ -965,7 +965,7 @@
       "cancelledCount": 1,
       "avgCorrectPct": 59,
       "repeatCount": 11,
-      "withExplanationCount": 14,
+      "withExplanationCount": 16,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/36_bcs_question_solution_pdf_9b02831875.pdf",
       "subjectCounts": {
@@ -1045,7 +1045,7 @@
       "cancelledCount": 10,
       "avgCorrectPct": 58,
       "repeatCount": 4,
-      "withExplanationCount": 9,
+      "withExplanationCount": 10,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/39th_bcs_question_solution_pdf_d95f09f5d4.pdf",
       "subjectCounts": {
@@ -1069,7 +1069,7 @@
       "cancelledCount": 8,
       "avgCorrectPct": 54,
       "repeatCount": 7,
-      "withExplanationCount": 8,
+      "withExplanationCount": 15,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/40th_bcs_question_solution_pdf_bc1c0589f8.pdf",
       "subjectCounts": {
@@ -1095,7 +1095,7 @@
       "cancelledCount": 0,
       "avgCorrectPct": 41,
       "repeatCount": 9,
-      "withExplanationCount": 7,
+      "withExplanationCount": 16,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/41th_bcs_question_solution_pdf_download_1d6c81b10b.pdf",
       "subjectCounts": {
@@ -1122,7 +1122,7 @@
       "cancelledCount": 1,
       "avgCorrectPct": 46,
       "repeatCount": 1,
-      "withExplanationCount": 6,
+      "withExplanationCount": 7,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/42nd_bcs_question_solution_a3cc441a45.pdf",
       "subjectCounts": {
@@ -1174,7 +1174,7 @@
       "cancelledCount": 1,
       "avgCorrectPct": 54,
       "repeatCount": 8,
-      "withExplanationCount": 9,
+      "withExplanationCount": 12,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/44_bcs_question_solution_pdf_6f26d14157.pdf",
       "subjectCounts": {
@@ -1201,7 +1201,7 @@
       "cancelledCount": 1,
       "avgCorrectPct": 54,
       "repeatCount": 9,
-      "withExplanationCount": 14,
+      "withExplanationCount": 16,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/45_bcs_question_solution_pdf_d9451ff751.pdf",
       "subjectCounts": {
@@ -1227,7 +1227,7 @@
       "cancelledCount": 4,
       "avgCorrectPct": 52,
       "repeatCount": 4,
-      "withExplanationCount": 9,
+      "withExplanationCount": 10,
       "analysisLevel": "smart",
       "pdfUrl": null,
       "subjectCounts": {
