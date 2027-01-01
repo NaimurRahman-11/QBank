@@ -104,7 +104,7 @@ export function QuestionCard({
   onSaveNote,
   onOpenFeedback,
 }: QuestionCardProps) {
-  const [localReveal, setLocalReveal] = useState(false);
+  const [analysisOverride, setAnalysisOverride] = useState<boolean | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [draftNote, setDraftNote] = useState(note);
 
@@ -113,34 +113,39 @@ export function QuestionCard({
   const diffMeta = getDifficultyLabel(diff);
   const trapIndex = getTrapIndex(question);
   const isVerifiedRepeat = Boolean(question.repeatedIn && question.repeatedIn.length > 1);
+  const hasStats =
+    question.stats.correctPct + question.stats.wrongPct + question.stats.skipPct > 0;
 
   const isRevealed =
-    forceReveal || localReveal || answer !== undefined || Boolean(question.isCancelled);
+    analysisOverride !== null
+      ? analysisOverride
+      : forceReveal || answer !== undefined || Boolean(question.isCancelled);
+  const showOptionResults =
+    !question.isCancelled && (forceReveal || answer !== undefined || isRevealed);
 
   const isLocked = answer !== undefined && !question.isCancelled;
 
   const handleOptionClick = (idx: number) => {
     if (question.isCancelled) {
-      setLocalReveal(true);
+      setAnalysisOverride(true);
       onMarkRead(question.id);
       return;
     }
     if (answer !== undefined) return; // Require clicking "আবার চেষ্টা করুন" before re-answering
+    setAnalysisOverride(null);
     const isCorrect = idx === question.correctIndex;
     onSelectOption(question.id, idx, isCorrect);
   };
 
   const handleRetry = () => {
     onClearAnswer(question.id);
-    setLocalReveal(false);
+    setAnalysisOverride(null);
   };
 
   const handleRevealToggle = () => {
-    setLocalReveal((prev) => {
-      const next = !prev;
-      if (next) onMarkRead(question.id);
-      return next;
-    });
+    const next = !isRevealed;
+    setAnalysisOverride(next);
+    if (next) onMarkRead(question.id);
   };
 
   const handleSaveNoteClick = () => {
@@ -208,7 +213,7 @@ export function QuestionCard({
               type="button"
               onClick={() => {
                 onClearAnswer(question.id);
-                setLocalReveal(false);
+                setAnalysisOverride(null);
               }}
               title="উত্তর রিসেট করুন"
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
@@ -298,7 +303,7 @@ export function QuestionCard({
           {question.options.map((opt, idx) => {
             const isSelected = answer?.selectedIndex === idx;
             const isCorrect = idx === question.correctIndex;
-            const showResult = isRevealed && !question.isCancelled;
+            const showResult = showOptionResults;
 
             let optionStyle = isLocked
               ? 'cursor-default border-slate-200 bg-white dark:border-slate-700/80 dark:bg-slate-900/40'
@@ -475,22 +480,24 @@ export function QuestionCard({
         {/* EXPANDED DEEP ANALYSIS SECTION */}
         {isRevealed && (
           <div className="animate-panel-reveal mt-5 space-y-4 border-t border-slate-200/80 pt-5 dark:border-slate-800">
-            {/* LiveMCQ Candidate Analytics */}
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  পরীক্ষার্থীদের উত্তর পরিসংখ্যান (LiveMCQ)
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  আসল লাইভ পরীক্ষার উপাত্ত
-                </span>
+            {/* LiveMCQ Candidate Analytics (only shown when real stats exist) */}
+            {hasStats && (
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    পরীক্ষার্থীদের উত্তর পরিসংখ্যান (LiveMCQ)
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    আসল লাইভ পরীক্ষার উপাত্ত
+                  </span>
+                </div>
+                <LiveMcqBar
+                  stats={question.stats}
+                  trapIndex={trapIndex}
+                  isCancelled={question.isCancelled}
+                />
               </div>
-              <LiveMcqBar
-                stats={question.stats}
-                trapIndex={trapIndex}
-                isCancelled={question.isCancelled}
-              />
-            </div>
+            )}
 
             {/* Core Explanation & Shortcut */}
             <div className="grid gap-3 md:grid-cols-3">
