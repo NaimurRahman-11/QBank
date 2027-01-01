@@ -100,6 +100,7 @@ export interface GlobalChapterEntry {
   totalCount: number;
   repeatCount: number;
   editions: number[];
+  questionIds?: string[];
 }
 
 export interface ExamEdition {

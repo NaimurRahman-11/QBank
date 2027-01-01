@@ -117,14 +117,22 @@ export function QuestionCard({
   const isRevealed =
     forceReveal || localReveal || answer !== undefined || Boolean(question.isCancelled);
 
+  const isLocked = answer !== undefined && !question.isCancelled;
+
   const handleOptionClick = (idx: number) => {
     if (question.isCancelled) {
       setLocalReveal(true);
       onMarkRead(question.id);
       return;
     }
+    if (answer !== undefined) return; // Require clicking "আবার চেষ্টা করুন" before re-answering
     const isCorrect = idx === question.correctIndex;
     onSelectOption(question.id, idx, isCorrect);
+  };
+
+  const handleRetry = () => {
+    onClearAnswer(question.id);
+    setLocalReveal(false);
   };
 
   const handleRevealToggle = () => {
@@ -291,8 +299,9 @@ export function QuestionCard({
             const isCorrect = idx === question.correctIndex;
             const showResult = isRevealed && !question.isCancelled;
 
-            let optionStyle =
-              'border-slate-200 bg-white hover:border-[#0D6E5E]/50 hover:bg-emerald-50/30 dark:border-slate-700/80 dark:bg-slate-900/40 dark:hover:border-emerald-600/50';
+            let optionStyle = isLocked
+              ? 'cursor-default border-slate-200 bg-white dark:border-slate-700/80 dark:bg-slate-900/40'
+              : 'border-slate-200 bg-white hover:border-[#0D6E5E]/50 hover:bg-emerald-50/30 dark:border-slate-700/80 dark:bg-slate-900/40 dark:hover:border-emerald-600/50';
 
             if (question.isCancelled) {
               optionStyle =
@@ -302,13 +311,13 @@ export function QuestionCard({
             } else if (showResult) {
               if (isCorrect) {
                 optionStyle =
-                  'border-emerald-500 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-500/20 dark:border-emerald-500/80 dark:bg-emerald-950/45 dark:text-emerald-100';
+                  'cursor-default border-emerald-500 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-500/20 dark:border-emerald-500/80 dark:bg-emerald-950/45 dark:text-emerald-100';
               } else if (isSelected && !isCorrect) {
                 optionStyle =
-                  'border-rose-400 bg-rose-50 text-rose-950 ring-1 ring-rose-400/20 dark:border-rose-600 dark:bg-rose-950/45 dark:text-rose-100';
+                  'cursor-default border-rose-400 bg-rose-50 text-rose-950 ring-1 ring-rose-400/20 dark:border-rose-600 dark:bg-rose-950/45 dark:text-rose-100';
               } else {
                 optionStyle =
-                  'border-slate-200/80 bg-slate-50/50 opacity-85 dark:border-slate-800 dark:bg-slate-900/30';
+                  'cursor-default border-slate-200/80 bg-slate-50/50 opacity-85 dark:border-slate-800 dark:bg-slate-900/30';
               }
             }
 
@@ -316,6 +325,8 @@ export function QuestionCard({
               <button
                 key={opt.label}
                 type="button"
+                disabled={isLocked}
+                aria-disabled={isLocked}
                 onClick={() => handleOptionClick(idx)}
                 className={`group flex items-start justify-between gap-2.5 rounded-xl border p-3.5 text-left transition-all ${optionStyle}`}
               >
@@ -328,6 +339,8 @@ export function QuestionCard({
                         ? 'bg-rose-600 text-white'
                         : question.isCancelled && opt.verdict === 'disputed'
                         ? 'bg-purple-600 text-white'
+                        : isLocked
+                        ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                         : 'bg-slate-100 text-slate-700 group-hover:bg-[#0D6E5E] group-hover:text-white dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
@@ -357,24 +370,36 @@ export function QuestionCard({
         {/* Reveal / Status Controls */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           {answer && !question.isCancelled ? (
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                answer.isCorrect
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                  : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-              }`}
-            >
-              {answer.isCorrect ? (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  দারুণ! আপনার উত্তর সঠিক।
-                </>
-              ) : (
-                <>
-                  <XCircle className="h-3.5 w-3.5" />
-                  ভুল হয়েছে — সঠিক উত্তর ({question.options[question.correctIndex].label}){' '}
-                  {question.options[question.correctIndex].text}
-                </>
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                  answer.isCorrect
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                }`}
+              >
+                {answer.isCorrect ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    দারুণ! আপনার উত্তর সঠিক।
+                  </>
+                ) : (
+                  <>
+                    <XCircle className="h-3.5 w-3.5" />
+                    ভুল হয়েছে — সঠিক উত্তর ({question.options[question.correctIndex].label}){' '}
+                    {question.options[question.correctIndex].text}
+                  </>
+                )}
+              </div>
+              {!answer.isCorrect && (
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-bold text-rose-700 transition hover:bg-rose-50 dark:border-rose-700/70 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  আবার চেষ্টা করুন
+                </button>
               )}
             </div>
           ) : (

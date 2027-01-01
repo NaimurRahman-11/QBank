@@ -8,6 +8,7 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  CheckCircle2,
 } from 'lucide-react';
 import type {
   GlobalChapterEntry,
@@ -59,6 +60,8 @@ export function ChaptersView({
     return [...m.values()];
   }, [globalChapters, editionQuestions, selectedEdition]);
 
+  const readSet = useMemo(() => new Set(progress.readIds), [progress.readIds]);
+
   // Group chapters cleanly under official BCS subjects
   const subjectGroups = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -87,14 +90,21 @@ export function ChaptersView({
 
       const totalQuestions = items.reduce((s, c) => s + c.totalCount, 0);
       const totalRepeats = items.reduce((s, c) => s + c.repeatCount, 0);
-      return { meta, items, totalQuestions, totalRepeats };
+      const totalRead = items.reduce((s, c) => {
+        if (c.questionIds) {
+          return s + c.questionIds.filter((id) => readSet.has(id)).length;
+        }
+        return s + editionQuestions.filter((q) => q.subject === c.subject && q.topic === c.topic && readSet.has(q.id)).length;
+      }, 0);
+      return { meta, items, totalQuestions, totalRepeats, totalRead };
     }).filter(Boolean) as {
       meta: (typeof SUBJECTS)[number];
       items: GlobalChapterEntry[];
       totalQuestions: number;
       totalRepeats: number;
+      totalRead: number;
     }[];
-  }, [allEntries, search, selectedSubject, onlyRepeats]);
+  }, [allEntries, search, selectedSubject, onlyRepeats, readSet, editionQuestions]);
 
   const toggleSubject = (key: SubjectKey) => {
     setExpandedSubject((prev) => (prev === key ? null : key));
@@ -229,11 +239,12 @@ export function ChaptersView({
         </div>
       ) : (
         <section className="space-y-3">
-          {subjectGroups.map(({ meta, items, totalQuestions, totalRepeats }) => {
+          {subjectGroups.map(({ meta, items, totalQuestions, totalRepeats, totalRead }) => {
             const isOpen =
               search.trim().length > 0 ||
               selectedSubject !== 'all' ||
               expandedSubject === meta.key;
+            const subjPct = totalQuestions > 0 ? Math.round((totalRead / totalQuestions) * 100) : 0;
 
             return (
               <div
@@ -268,6 +279,14 @@ export function ChaptersView({
                         <span>{toBanglaDigits(items.length)}টি অধ্যায়</span>
                         <span>•</span>
                         <span>{toBanglaDigits(totalQuestions)}টি প্রশ্ন</span>
+                        {totalRead > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="font-semibold text-[#0D6E5E] dark:text-emerald-400">
+                              পড়া হয়েছে {toBanglaDigits(totalRead)}টি ({toBanglaDigits(subjPct)}%)
+                            </span>
+                          </>
+                        )}
                         {totalRepeats > 0 && (
                           <>
                             <span>•</span>
@@ -298,12 +317,24 @@ export function ChaptersView({
                       {items.map((c) => {
                         const firstEd = c.editions[0];
                         const lastEd = c.editions[c.editions.length - 1];
+                        const readCount = c.questionIds
+                          ? c.questionIds.filter((id) => readSet.has(id)).length
+                          : editionQuestions.filter(
+                              (q) => q.subject === c.subject && q.topic === c.topic && readSet.has(q.id)
+                            ).length;
+                        const pct = c.totalCount > 0 ? Math.min(100, Math.round((readCount / c.totalCount) * 100)) : 0;
+                        const isComplete = c.totalCount > 0 && readCount >= c.totalCount;
+
                         return (
                           <button
                             key={`${c.subject}::${c.topic}`}
                             type="button"
                             onClick={() => onPracticeGlobalChapter(c.subject, c.topic)}
-                            className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#0D6E5E]/50 hover:shadow-xs dark:border-slate-800 dark:bg-[#151C24] dark:hover:border-emerald-600/60"
+                            className={`group flex flex-col justify-between rounded-xl border bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:shadow-xs dark:bg-[#151C24] ${
+                              isComplete
+                                ? 'border-emerald-300/90 hover:border-emerald-500 dark:border-emerald-700/70 dark:hover:border-emerald-500'
+                                : 'border-slate-200 hover:border-[#0D6E5E]/50 dark:border-slate-800 dark:hover:border-emerald-600/60'
+                            }`}
                           >
                             <div className="flex items-start justify-between gap-2">
                               <h3
@@ -313,7 +344,11 @@ export function ChaptersView({
                               >
                                 {c.topic}
                               </h3>
-                              <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#0D6E5E] dark:group-hover:text-emerald-400" />
+                              {isComplete ? (
+                                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                              ) : (
+                                <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#0D6E5E] dark:group-hover:text-emerald-400" />
+                              )}
                             </div>
                             <div className="bn-num mt-2.5 flex flex-wrap items-center justify-between gap-1.5 text-[11.5px] text-slate-500 dark:text-slate-400">
                               <span className="font-semibold text-slate-700 dark:text-slate-300">
@@ -326,6 +361,43 @@ export function ChaptersView({
                                   {toBanglaDigits(c.repeatCount)}
                                 </span>
                               )}
+                            </div>
+                            {/* Per-topic reading completeness progress bar */}
+                            <div className="mt-3">
+                              <div className="bn-num mb-1 flex items-center justify-between text-[10.5px] font-medium">
+                                <span
+                                  className={
+                                    isComplete
+                                      ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                                      : readCount > 0
+                                      ? 'text-[#0D6E5E] dark:text-emerald-300'
+                                      : 'text-slate-400 dark:text-slate-500'
+                                  }
+                                >
+                                  {isComplete
+                                    ? 'সম্পূর্ণ পড়া হয়েছে'
+                                    : `${toBanglaDigits(readCount)} / ${toBanglaDigits(c.totalCount)} পড়া হয়েছে`}
+                                </span>
+                                <span
+                                  className={`font-bold ${
+                                    isComplete
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : readCount > 0
+                                      ? 'text-slate-700 dark:text-slate-300'
+                                      : 'text-slate-400 dark:text-slate-500'
+                                  }`}
+                                >
+                                  {toBanglaDigits(pct)}%
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-300 ${
+                                    isComplete ? 'bg-emerald-500' : 'bg-[#0D6E5E] dark:bg-emerald-500'
+                                  }`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
                             </div>
                           </button>
                         );
