@@ -579,11 +579,6 @@ export function QuestionCard({
                             {opt.reason}
                           </p>
                         )}
-                        {!opt.identity && !opt.reason && !opt.extraFact && (
-                          <p className="text-[11.5px] italic text-slate-500 dark:text-slate-400">
-                            এই অপশনটির বিস্তারিত বিশ্লেষণ ও অন্যান্য বিসিএস মিল পাওয়া যায়নি।
-                          </p>
-                        )}
                         {opt.extraFact && (
                           <div className="mt-2 rounded-lg bg-white/75 px-2.5 py-1.5 text-[11.5px] text-slate-700 ring-1 ring-slate-200/70 dark:bg-slate-900/60 dark:text-slate-300 dark:ring-slate-700/70">
                             <span className="font-bold text-[#0D6E5E] dark:text-emerald-400">
