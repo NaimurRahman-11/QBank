@@ -73,6 +73,7 @@ export function ChaptersView({
             return (
               c.topic.toLowerCase().includes(term) ||
               meta.nameBn.toLowerCase().includes(term) ||
+              meta.nameEn.toLowerCase().includes(term) ||
               meta.shortBn.toLowerCase().includes(term)
             );
           }
@@ -273,14 +274,20 @@ export function ChaptersView({
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-xs"
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-xs ${
+                        meta.key === 'english' ? 'font-en' : ''
+                      }`}
                       style={{ backgroundColor: meta.color }}
                     >
-                      {meta.shortBn.charAt(0)}
+                      {meta.key === 'english' ? 'E' : meta.shortBn.charAt(0)}
                     </span>
                     <div className="min-w-0">
-                      <h2 className="truncate text-sm font-bold text-slate-900 sm:text-base dark:text-white">
-                        {meta.nameBn}
+                      <h2
+                        className={`truncate text-sm font-bold text-slate-900 sm:text-base dark:text-white ${
+                          meta.key === 'english' ? 'font-en' : ''
+                        }`}
+                      >
+                        {meta.key === 'english' ? 'English Language & Literature' : meta.nameBn}
                       </h2>
                       <p className="bn-num mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500 dark:text-slate-400">
                         <span>{toBanglaDigits(items.length)}টি অধ্যায়</span>
@@ -324,7 +331,11 @@ export function ChaptersView({
                             className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#0D6E5E]/50 hover:shadow-xs dark:border-slate-800 dark:bg-[#151C24] dark:hover:border-emerald-600/60"
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <h3 className="text-sm font-bold leading-snug text-slate-900 group-hover:text-[#0D6E5E] dark:text-white dark:group-hover:text-emerald-300">
+                              <h3
+                                className={`text-sm font-bold leading-snug text-slate-900 group-hover:text-[#0D6E5E] dark:text-white dark:group-hover:text-emerald-300 ${
+                                  c.subject === 'english' ? 'font-en' : ''
+                                }`}
+                              >
                                 {c.topic}
                               </h3>
                               <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#0D6E5E] dark:group-hover:text-emerald-400" />
