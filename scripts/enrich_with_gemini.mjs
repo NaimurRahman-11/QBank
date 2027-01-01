@@ -41,8 +41,9 @@ const APPLY_ONLY = getFlag('apply-only');
 const FORCE = getFlag('force');
 const REPEATS_ONLY = getFlag('repeats-only');
 const MODEL = getOpt('model', process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
-const BATCH_SIZE = Math.max(1, Math.min(10, Number(getOpt('batch', '4'))));
-const CONCURRENCY = Math.max(1, Math.min(4, Number(getOpt('concurrency', '2'))));
+const BATCH_SIZE = Math.max(1, Math.min(10, Number(getOpt('batch', '6'))));
+const CONCURRENCY = Math.max(1, Math.min(4, Number(getOpt('concurrency', '1'))));
+const DELAY_MS = Math.max(0, Number(getOpt('delay', '4500')));
 const LIMIT = Number(getOpt('limit', '0'));
 const EDITION_FILTER = getOpt('edition', '')
   ? new Set([Number(getOpt('edition', ''))])
@@ -197,6 +198,48 @@ function buildResponseSchema(batch) {
   return { type: 'OBJECT', properties, required };
 }
 
+class QuotaExhaustedError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'QuotaExhaustedError';
+  }
+}
+
+function parseRetryDelayMs(res, errBodyText, attempt) {
+  const retryAfter = res.headers.get('retry-after');
+  if (retryAfter) {
+    const secs = Number(retryAfter);
+    if (Number.isFinite(secs) && secs > 0) return Math.min(120000, Math.ceil(secs * 1000) + 1000);
+  }
+  // Google API JSON often includes details[].retryDelay like "42s" or "18.5s"
+  const m = String(errBodyText || '').match(/"retryDelay"\s*:\s*"([0-9.]+)s"/i);
+  if (m) {
+    const secs = Number(m[1]);
+    if (Number.isFinite(secs) && secs > 0) return Math.min(120000, Math.ceil(secs * 1000) + 1500);
+  }
+  if (res.status === 429) {
+    // Rate limits (RPM/TPM) reset per minute — use patient backoff
+    const steps = [15000, 30000, 45000, 60000, 60000];
+    return steps[Math.min(attempt - 1, steps.length - 1)] + Math.floor(Math.random() * 1500);
+  }
+  return Math.min(30000, 2000 * 2 ** attempt) + Math.floor(Math.random() * 800);
+}
+
+function isDailyQuotaExhausted(errBodyText) {
+  const s = String(errBodyText || '');
+  return /PerDay|requests per day|GenerateRequestsPerDay|daily quota|limit:\s*0\b/i.test(s);
+}
+
+function shortApiError(errBodyText) {
+  try {
+    const parsed = JSON.parse(errBodyText);
+    const msg = parsed?.error?.message || errBodyText;
+    return String(msg).replace(/\s+/g, ' ').slice(0, 180);
+  } catch {
+    return String(errBodyText || '').replace(/\s+/g, ' ').slice(0, 180);
+  }
+}
+
 async function callGemini(batch, attempt = 1) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
   const body = {
@@ -218,11 +261,23 @@ async function callGemini(batch, attempt = 1) {
   });
 
   if (res.status === 429 || res.status === 503 || res.status === 500) {
-    if (attempt >= 5) {
-      throw new Error(`Gemini API HTTP ${res.status} after ${attempt} attempts`);
+    const errText = await res.text().catch(() => '');
+    if (res.status === 429 && isDailyQuotaExhausted(errText)) {
+      throw new QuotaExhaustedError(
+        `Daily Gemini quota reached (HTTP 429): ${shortApiError(errText)}`
+      );
     }
-    const waitMs = Math.min(30000, 1500 * 2 ** attempt) + Math.floor(Math.random() * 500);
-    console.warn(`  [retry ${attempt}] HTTP ${res.status} — waiting ${Math.round(waitMs / 1000)}s...`);
+    const maxAttempts = res.status === 429 ? 6 : 5;
+    if (attempt >= maxAttempts) {
+      throw new Error(
+        `Gemini API HTTP ${res.status} after ${attempt} attempts${errText ? `: ${shortApiError(errText)}` : ''}`
+      );
+    }
+    const waitMs = parseRetryDelayMs(res, errText, attempt);
+    const reason = res.status === 429 ? 'rate limit' : 'server busy';
+    console.warn(
+      `  [retry ${attempt}/${maxAttempts}] HTTP ${res.status} (${reason}) — waiting ${Math.round(waitMs / 1000)}s...`
+    );
     await new Promise((r) => setTimeout(r, waitMs));
     return callGemini(batch, attempt + 1);
   }
@@ -345,7 +400,7 @@ async function main() {
   }
 
   console.log(
-    `Plan: ${target.length} questions in ${batches.length} batches (batch=${BATCH_SIZE}, concurrency=${CONCURRENCY}, model=${MODEL})`
+    `Plan: ${target.length} questions in ${batches.length} batches (batch=${BATCH_SIZE}, concurrency=${CONCURRENCY}, delay=${DELAY_MS}ms, model=${MODEL})`
   );
 
   if (DRY_RUN) {
@@ -366,9 +421,10 @@ async function main() {
   let savedCount = 0;
   let failedCount = 0;
   let nextIdx = 0;
+  let stopForQuota = false;
 
   async function worker() {
-    while (nextIdx < batches.length) {
+    while (nextIdx < batches.length && !stopForQuota) {
       const idx = nextIdx++;
       const batch = batches[idx];
       const label = batch.map((q) => q.id).join(', ');
@@ -401,16 +457,27 @@ async function main() {
           `[${completedBatches}/${batches.length}] Saved ${batchOk}/${batch.length} (${label}) | Total overrides: ${Object.keys(overrides).length}`
         );
       } catch (e) {
+        if (e instanceof QuotaExhaustedError) {
+          stopForQuota = true;
+          console.error(`\n[STOP] ${e.message}`);
+          console.error(
+            'Stopping cleanly so progress is preserved. Resume after your daily quota resets (progress is saved automatically).\n'
+          );
+          break;
+        }
         failedCount += batch.length;
         completedBatches++;
         console.error(`[${completedBatches}/${batches.length}] Batch failed (${label}): ${e.message}`);
+      }
+      if (DELAY_MS > 0 && nextIdx < batches.length && !stopForQuota) {
+        await new Promise((r) => setTimeout(r, DELAY_MS));
       }
     }
   }
 
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, worker));
 
-  console.log(`\nFinished API run -> saved: ${savedCount} | skipped/failed: ${failedCount}`);
+  console.log(`\nFinished API run -> saved: ${savedCount} | skipped/failed: ${failedCount}${stopForQuota ? ' (paused: daily quota exhausted)' : ''}`);
   if (savedCount > 0) {
     applyOverridesToPublicData(manifest, overrides);
     console.log('\nNext step: run `npm run build`, then commit/push & deploy with `vercel --prod --yes`.');
