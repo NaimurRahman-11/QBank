@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2027-01-01T07:15:42.680Z",
+  "generatedAt": "2027-01-01T08:37:40.208Z",
   "totalEditions": 37,
   "totalQuestions": 5010,
-  "totalWithExplanation": 967,
+  "totalWithExplanation": 980,
   "totalRepeatedQuestions": 220,
   "missingEditions": [
     16,
@@ -794,7 +794,7 @@
       "cancelledCount": 3,
       "avgCorrectPct": 70,
       "repeatCount": 4,
-      "withExplanationCount": 5,
+      "withExplanationCount": 6,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/29th_bcs_question_solution_pdf_fc7a4dda1f.pdf",
       "subjectCounts": {
@@ -892,7 +892,7 @@
       "cancelledCount": 4,
       "avgCorrectPct": 67,
       "repeatCount": 4,
-      "withExplanationCount": 6,
+      "withExplanationCount": 7,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/33th_bcs_question_solution_pdf_d287c3bbce.pdf",
       "subjectCounts": {
@@ -916,7 +916,7 @@
       "cancelledCount": 3,
       "avgCorrectPct": 63,
       "repeatCount": 8,
-      "withExplanationCount": 5,
+      "withExplanationCount": 6,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/34_bcs_5ff28b4920.pdf",
       "subjectCounts": {
@@ -939,7 +939,7 @@
       "cancelledCount": 4,
       "avgCorrectPct": 59,
       "repeatCount": 13,
-      "withExplanationCount": 5,
+      "withExplanationCount": 6,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/35_bcs_05a4dc08c0.pdf",
       "subjectCounts": {
@@ -992,7 +992,7 @@
       "cancelledCount": 2,
       "avgCorrectPct": 55,
       "repeatCount": 6,
-      "withExplanationCount": 6,
+      "withExplanationCount": 7,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/37th_bcs_question_solution_pdf_2c466e9d05.pdf",
       "subjectCounts": {
@@ -1018,7 +1018,7 @@
       "cancelledCount": 4,
       "avgCorrectPct": 58,
       "repeatCount": 6,
-      "withExplanationCount": 6,
+      "withExplanationCount": 7,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/38th_bcs_question_solution_pdf_4c23d8ca5b.pdf",
       "subjectCounts": {
@@ -1069,7 +1069,7 @@
       "cancelledCount": 8,
       "avgCorrectPct": 54,
       "repeatCount": 7,
-      "withExplanationCount": 6,
+      "withExplanationCount": 8,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/40th_bcs_question_solution_pdf_bc1c0589f8.pdf",
       "subjectCounts": {
@@ -1095,7 +1095,7 @@
       "cancelledCount": 0,
       "avgCorrectPct": 41,
       "repeatCount": 9,
-      "withExplanationCount": 6,
+      "withExplanationCount": 7,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/41th_bcs_question_solution_pdf_download_1d6c81b10b.pdf",
       "subjectCounts": {
@@ -1122,7 +1122,7 @@
       "cancelledCount": 1,
       "avgCorrectPct": 46,
       "repeatCount": 1,
-      "withExplanationCount": 5,
+      "withExplanationCount": 6,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/42nd_bcs_question_solution_a3cc441a45.pdf",
       "subjectCounts": {
@@ -1148,7 +1148,7 @@
       "cancelledCount": 1,
       "avgCorrectPct": 51,
       "repeatCount": 8,
-      "withExplanationCount": 6,
+      "withExplanationCount": 7,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/43_bcs_question_solution_pdf_ce67bd11ea.pdf",
       "subjectCounts": {
@@ -1201,7 +1201,7 @@
       "cancelledCount": 1,
       "avgCorrectPct": 54,
       "repeatCount": 9,
-      "withExplanationCount": 6,
+      "withExplanationCount": 7,
       "analysisLevel": "smart",
       "pdfUrl": "https://web.livemcq.app/uploads/45_bcs_question_solution_pdf_d9451ff751.pdf",
       "subjectCounts": {
@@ -1227,7 +1227,7 @@
       "cancelledCount": 4,
       "avgCorrectPct": 52,
       "repeatCount": 4,
-      "withExplanationCount": 5,
+      "withExplanationCount": 6,
       "analysisLevel": "smart",
       "pdfUrl": null,
       "subjectCounts": {
