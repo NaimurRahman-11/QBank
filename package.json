@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "enrich:bcs": "node scripts/enrich_with_gemini.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
