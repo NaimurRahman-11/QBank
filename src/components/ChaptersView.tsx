@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useCallback } from 'react';
 import {
   BookMarked,
   AlertTriangle,
@@ -38,6 +38,21 @@ export function ChaptersView({
   const [onlyRepeats, setOnlyRepeats] = useState(false);
   // Exclusive single-drawer accordion: only one subject open at a time!
   const [expandedSubject, setExpandedSubject] = useState<SubjectKey | null>('bangla');
+  const cardRefs = useRef<Partial<Record<SubjectKey, HTMLDivElement | null>>>({});
+
+  const scrollCardIntoView = useCallback((key: SubjectKey) => {
+    // Wait for React to commit the collapse of the previous drawer before measuring target Y
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = cardRefs.current[key];
+        if (!el) return;
+        const navOffset = 76; // clears sticky header with breathing room
+        const rect = el.getBoundingClientRect();
+        const targetTop = Math.max(0, rect.top + window.scrollY - navOffset);
+        window.scrollTo({ top: targetTop, behavior: 'smooth' });
+      });
+    });
+  }, []);
 
   const allEntries: GlobalChapterEntry[] = useMemo(() => {
     if (globalChapters.length > 0) return globalChapters;
@@ -107,7 +122,11 @@ export function ChaptersView({
   }, [allEntries, search, selectedSubject, onlyRepeats, readSet, editionQuestions]);
 
   const toggleSubject = (key: SubjectKey) => {
-    setExpandedSubject((prev) => (prev === key ? null : key));
+    setExpandedSubject((prev) => {
+      const next = prev === key ? null : key;
+      if (next) scrollCardIntoView(next);
+      return next;
+    });
   };
 
   const totalQs = allEntries.reduce((s, c) => s + c.totalCount, 0);
@@ -215,6 +234,7 @@ export function ChaptersView({
               onClick={() => {
                 setSelectedSubject(s.key);
                 setExpandedSubject(s.key);
+                scrollCardIntoView(s.key);
               }}
               className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition sm:py-1 ${
                 selectedSubject === s.key
@@ -249,7 +269,10 @@ export function ChaptersView({
             return (
               <div
                 key={meta.key}
-                className="surface-card overflow-hidden rounded-2xl transition-shadow hover:shadow-xs"
+                ref={(el) => {
+                  cardRefs.current[meta.key] = el;
+                }}
+                className="surface-card scroll-mt-20 overflow-hidden rounded-2xl transition-shadow hover:shadow-xs sm:scroll-mt-24"
               >
                 {/* Accordion Subject Header */}
                 <button
@@ -312,7 +335,7 @@ export function ChaptersView({
 
                 {/* Chapters Inside Subject */}
                 {isOpen && (
-                  <div className="border-t border-slate-100 bg-slate-50/50 p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900/30">
+                  <div className="animate-panel-reveal border-t border-slate-100 bg-slate-50/50 p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900/30">
                     <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                       {items.map((c) => {
                         const firstEd = c.editions[0];
