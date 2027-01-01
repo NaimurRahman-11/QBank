@@ -460,6 +460,7 @@ export default function App() {
           {activeTab === 'dashboard' && (
             <DashboardView
               questions={editionQuestions}
+              chapters={chapters}
               currentEditionMeta={currentEditionMeta}
               manifest={manifest}
               progress={progress}
@@ -467,6 +468,7 @@ export default function App() {
               onJumpToStudy={handleJumpToStudy}
               onOpenAllRepeats={handleOpenAllRepeats}
               onOpenChapters={() => navigateTab('chapters')}
+              onPracticeChapter={handlePracticeGlobalChapter}
               onStartExam={() => navigateTab('exam')}
             />
           )}

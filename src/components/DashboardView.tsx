@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -25,7 +26,6 @@ import {
   Repeat,
   Eye,
 } from 'lucide-react';
-import type { Question, SubjectKey, UserProgressState } from '../types/question';
 import {
   EXAM_EDITIONS,
   SUBJECTS,
@@ -34,10 +34,18 @@ import {
   getTrapIndex,
   toBanglaDigits,
 } from '../data/exams';
-import type { BcsEditionMeta, BcsManifest } from '../types/question';
+import type {
+  BcsEditionMeta,
+  BcsManifest,
+  GlobalChapterEntry,
+  Question,
+  SubjectKey,
+  UserProgressState,
+} from '../types/question';
 
 interface DashboardViewProps {
   questions: Question[];
+  chapters: GlobalChapterEntry[];
   currentEditionMeta: BcsEditionMeta | null;
   manifest: BcsManifest | null;
   progress: UserProgressState;
@@ -52,11 +60,13 @@ interface DashboardViewProps {
   }) => void;
   onOpenAllRepeats: () => void;
   onOpenChapters: () => void;
+  onPracticeChapter: (subject: SubjectKey, topic: string) => void;
   onStartExam: () => void;
 }
 
 export function DashboardView({
   questions,
+  chapters,
   currentEditionMeta,
   manifest,
   progress,
@@ -64,39 +74,72 @@ export function DashboardView({
   onJumpToStudy,
   onOpenAllRepeats,
   onOpenChapters,
+  onPracticeChapter,
   onStartExam,
 }: DashboardViewProps) {
+  const [pieMode, setPieMode] = useState<'progress' | 'difficulty'>('progress');
+
   const validQuestions = questions.filter((q) => !q.isCancelled);
   const cancelledCount = questions.length - validQuestions.length;
 
+  const totalBankQuestions = manifest?.totalQuestions ?? questions.length;
   const attemptedIds = Object.keys(progress.answers);
   const attemptedCount = attemptedIds.length;
   const correctCount = attemptedIds.filter((id) => progress.answers[id]?.isCorrect).length;
   const wrongCount = attemptedCount - correctCount;
-  const readCount = progress.readIds.length;
+  const readSet = useMemo(() => new Set(progress.readIds), [progress.readIds]);
+  const readCount = readSet.size;
+  const editionReadCount = questions.filter((q) => readSet.has(q.id)).length;
+  const readOnlyCount = Math.max(
+    0,
+    progress.readIds.filter((id) => progress.answers[id] === undefined).length
+  );
+  const remainingCount = Math.max(0, totalBankQuestions - Math.max(readCount, attemptedCount));
   const userAccuracy =
     attemptedCount > 0 ? Math.round((correctCount / attemptedCount) * 100) : 0;
+
+  // Map every question ID across ALL 37 editions (10th-50th) to its canonical subject & topic
+  const questionMetaMap = useMemo(() => {
+    const m = new Map<string, { subject: SubjectKey; topic: string }>();
+    for (const c of chapters) {
+      if (c.questionIds) {
+        for (const qid of c.questionIds) {
+          m.set(qid, { subject: c.subject, topic: c.topic });
+        }
+      }
+    }
+    for (const q of questions) {
+      if (!m.has(q.id)) m.set(q.id, { subject: q.subject, topic: q.topic });
+    }
+    return m;
+  }, [chapters, questions]);
 
   const avgLiveCorrect = Math.round(
     validQuestions.reduce((acc, q) => acc + q.stats.correctPct, 0) /
       Math.max(1, validQuestions.length)
   );
 
-  // Verified multi-BCS repeats
+  // Verified multi-BCS repeats in current edition
   const verifiedRepeats = questions.filter((q) => q.repeatedIn && q.repeatedIn.length > 1);
 
-  // Frequent error topics (needs revision engine)
-  const weakTopics = (() => {
+  // Frequent error topics across ALL 37 editions (10th–50th) — never misses chapter practice errors!
+  const weakTopics = useMemo(() => {
     const map = new Map<
       string,
       { subject: SubjectKey; topic: string; attempted: number; correct: number; wrong: number }
     >();
-    for (const q of questions) {
-      const ans = progress.answers[q.id];
-      if (!ans) continue;
-      const key = `${q.subject}::${q.topic}`;
+    for (const [qid, ans] of Object.entries(progress.answers)) {
+      const meta = questionMetaMap.get(qid);
+      if (!meta) continue;
+      const key = `${meta.subject}::${meta.topic}`;
       if (!map.has(key)) {
-        map.set(key, { subject: q.subject, topic: q.topic, attempted: 0, correct: 0, wrong: 0 });
+        map.set(key, {
+          subject: meta.subject,
+          topic: meta.topic,
+          attempted: 0,
+          correct: 0,
+          wrong: 0,
+        });
       }
       const item = map.get(key)!;
       item.attempted++;
@@ -111,32 +154,60 @@ export function DashboardView({
       }))
       .sort((a, b) => b.wrong - a.wrong || a.accuracy - b.accuracy)
       .slice(0, 5);
-  })();
+  }, [progress.answers, questionMetaMap]);
 
-  // Subject breakdown
-  const subjectData = SUBJECTS.map((s) => {
-    const qs = questions.filter((q) => q.subject === s.key);
-    const valid = qs.filter((q) => !q.isCancelled);
-    const avgLive = Math.round(
-      valid.reduce((sum, q) => sum + q.stats.correctPct, 0) / Math.max(1, valid.length)
-    );
-    const done = qs.filter((q) => progress.answers[q.id] !== undefined);
-    const doneRight = done.filter((q) => progress.answers[q.id]?.isCorrect).length;
-    const myPct = done.length > 0 ? Math.round((doneRight / done.length) * 100) : 0;
+  // Subject breakdown combining current edition LiveMCQ avg + ALL-TIME user progress!
+  const subjectData = useMemo(() => {
+    return SUBJECTS.map((s) => {
+      const qs = questions.filter((q) => q.subject === s.key);
+      const valid = qs.filter((q) => !q.isCancelled && q.stats.correctPct > 0);
+      const avgLive =
+        valid.length > 0
+          ? Math.round(valid.reduce((sum, q) => sum + q.stats.correctPct, 0) / valid.length)
+          : 0;
 
-    return {
-      key: s.key,
-      name: s.shortBn,
-      nameBn: s.nameBn,
-      count: qs.length,
-      avgLive,
-      attempted: done.length,
-      myPct,
-      color: s.color,
-    };
-  });
+      // All-time progress for this subject across all 5,010 questions
+      const totalAllTime = chapters
+        .filter((c) => c.subject === s.key)
+        .reduce((sum, c) => sum + c.totalCount, 0);
+      let attemptedAll = 0;
+      let correctAll = 0;
+      for (const [qid, ans] of Object.entries(progress.answers)) {
+        if (questionMetaMap.get(qid)?.subject === s.key) {
+          attemptedAll++;
+          if (ans.isCorrect) correctAll++;
+        }
+      }
+      let readAll = 0;
+      for (const qid of readSet) {
+        if (questionMetaMap.get(qid)?.subject === s.key) readAll++;
+      }
+      const myPct = attemptedAll > 0 ? Math.round((correctAll / attemptedAll) * 100) : 0;
 
-  // Difficulty distribution
+      return {
+        key: s.key,
+        name: s.shortBn,
+        nameBn: s.nameBn,
+        count: totalAllTime > 0 ? totalAllTime : qs.length,
+        editionCount: qs.length,
+        avgLive,
+        attempted: attemptedAll,
+        read: readAll,
+        myPct,
+        color: s.color,
+      };
+    });
+  }, [questions, chapters, progress.answers, readSet, questionMetaMap]);
+
+  // Live all-time user progress donut
+  const userProgressPieData = [
+    { name: 'সঠিক উত্তর', value: correctCount, color: '#10B981' },
+    { name: 'ভুল উত্তর', value: wrongCount, color: '#F43F5E' },
+    { name: 'পড়া হয়েছে', value: readOnlyCount, color: '#0EA5E9' },
+    { name: 'বাকি আছে', value: remainingCount, color: '#CBD5E1' },
+  ].filter((d) => d.value > 0);
+
+  // Difficulty distribution for current edition
   const diffCounts = { easy: 0, medium: 0, hard: 0, disputed: 0 };
   for (const q of questions) {
     diffCounts[getDifficulty(q)] += 1;
@@ -255,14 +326,19 @@ export function DashboardView({
             <span className="bn-num text-2xl font-bold text-slate-900 dark:text-white">
               {toBanglaDigits(readCount)}
             </span>
-            <span className="bn-num text-sm text-slate-500">/ {toBanglaDigits(questions.length)}</span>
+            <span className="bn-num text-sm text-slate-500">/ {toBanglaDigits(totalBankQuestions)}</span>
           </div>
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
             <div
               className="h-full rounded-full bg-[#0D6E5E] transition-all duration-500"
-              style={{ width: `${(readCount / Math.max(1, questions.length)) * 100}%` }}
+              style={{
+                width: `${Math.min(100, (readCount / Math.max(1, totalBankQuestions)) * 100)}%`,
+              }}
             />
           </div>
+          <p className="bn-num mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            বর্তমান সংস্করণ: {toBanglaDigits(editionReadCount)} / {toBanglaDigits(questions.length)}
+          </p>
         </div>
 
         <div className="surface-card rounded-2xl p-4 sm:p-5">
@@ -372,9 +448,7 @@ export function DashboardView({
                 <button
                   key={`${t.subject}::${t.topic}`}
                   type="button"
-                  onClick={() =>
-                    onJumpToStudy({ subject: t.subject, topic: t.topic, revealAll: true })
-                  }
+                  onClick={() => onPracticeChapter(t.subject, t.topic)}
                   className="group flex w-full items-center justify-between gap-3 rounded-xl border border-rose-200/80 bg-rose-50/45 p-3 text-left transition hover:border-rose-400 dark:border-rose-900/60 dark:bg-rose-950/20"
                 >
                   <div className="min-w-0">
@@ -478,7 +552,11 @@ export function DashboardView({
                   {s.nameBn}
                 </p>
                 <p className="bn-num mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  গড় সঠিক: {toBanglaDigits(s.avgLive)}%
+                  {s.attempted > 0
+                    ? `পড়া ${toBanglaDigits(s.read)} • সঠিক ${toBanglaDigits(s.myPct)}%`
+                    : s.avgLive > 0
+                    ? `গড় সঠিক: ${toBanglaDigits(s.avgLive)}%`
+                    : 'অনুশীলন শুরু করুন'}
                 </p>
               </div>
             </button>
@@ -546,19 +624,49 @@ export function DashboardView({
           </div>
         </div>
 
-        {/* Difficulty Pie Chart */}
+        {/* Progress / Difficulty Donut Chart */}
         <div className="surface-card rounded-2xl p-5">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            প্রশ্নের কাঠিন্যের বিন্যাস
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            LiveMCQ সঠিক উত্তরদাতার হার অনুযায়ী ১০০টি প্রশ্ন
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                {pieMode === 'progress' ? 'আপনার সামগ্রিক অগ্রগতি' : 'প্রশ্নের কাঠিন্যের বিন্যাস'}
+              </h2>
+              <p className="bn-num text-xs text-slate-500 dark:text-slate-400">
+                {pieMode === 'progress'
+                  ? `১০ম–৫০তম বিসিএস (${toBanglaDigits(totalBankQuestions)}টি প্রশ্ন)`
+                  : `${currentEditionMeta?.labelBn ?? '১০ম বিসিএস'}-এর ${toBanglaDigits(questions.length)}টি প্রশ্ন`}
+              </p>
+            </div>
+            <div className="flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setPieMode('progress')}
+                className={`rounded-md px-2 py-1 transition ${
+                  pieMode === 'progress'
+                    ? 'bg-white text-[#0D6E5E] shadow-xs dark:bg-slate-800 dark:text-emerald-300'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                অগ্রগতি
+              </button>
+              <button
+                type="button"
+                onClick={() => setPieMode('difficulty')}
+                className={`rounded-md px-2 py-1 transition ${
+                  pieMode === 'difficulty'
+                    ? 'bg-white text-[#0D6E5E] shadow-xs dark:bg-slate-800 dark:text-emerald-300'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                কাঠিন্য
+              </button>
+            </div>
+          </div>
           <div className="mt-2 h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={difficultyData}
+                  data={pieMode === 'progress' ? userProgressPieData : difficultyData}
                   dataKey="value"
                   nameKey="name"
                   cx="50%"
@@ -568,7 +676,7 @@ export function DashboardView({
                   paddingAngle={3}
                   stroke="none"
                 >
-                  {difficultyData.map((d) => (
+                  {(pieMode === 'progress' ? userProgressPieData : difficultyData).map((d) => (
                     <Cell key={d.name} fill={d.color} />
                   ))}
                 </Pie>
@@ -584,7 +692,7 @@ export function DashboardView({
             </ResponsiveContainer>
           </div>
           <div className="mt-2 space-y-1.5">
-            {difficultyData.map((d) => (
+            {(pieMode === 'progress' ? userProgressPieData : difficultyData).map((d) => (
               <div key={d.name} className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: d.color }} />
@@ -606,7 +714,7 @@ export function DashboardView({
             <div>
               <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
                 <AlertTriangle className="h-4 w-4 text-rose-500" />
-                ১০ম বিসিএস-এর শীর্ষ ৫টি ‘ফাঁদ’ প্রশ্ন
+                {currentEditionMeta?.labelBn ?? '১০ম বিসিএস'}-এর শীর্ষ ৫টি ‘ফাঁদ’ প্রশ্ন
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 যারা উত্তর দিয়েছেন তাদের মধ্যে সবচেয়ে বেশি প্রার্থী যেসব প্রশ্নে ভুল করেছেন
