@@ -50,5 +50,5 @@ vercel --prod --yes
 | `--limit=20` | unlimited | Cap how many questions to process |
 | `--batch=6` | `6` | Questions per API request (1–12) |
 | `--concurrency=2` | `2` | Parallel requests (1–4) |
-| `--model=gemini-2.5-flash` | `gemini-2.5-flash` | Gemini model ID |
+| `--model=gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` | Gemini model ID |
 | `--apply-only` | off | Merge existing `curated_overrides.json` into `public/data/bcs/*.json` without calling API |
