@@ -110,33 +110,19 @@ export function AdminPanel({
     setRefreshing(false);
   };
 
-  // Restrict access if Supabase is connected and signed-in user isn't admin
-  if (isSupabaseConfigured && currentUser?.role !== 'admin') {
-    return (
-      <div className="mx-auto max-w-lg py-16 text-center">
-        <div className="surface-card rounded-2xl p-8">
-          <Shield className="mx-auto h-10 w-10 text-rose-500" />
-          <h1 className="mt-3 text-xl font-bold text-slate-900 dark:text-white">
-            শুধুমাত্র অ্যাডমিনের জন্য সংরক্ষিত
-          </h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            এই প্যানেলে প্রবেশ করতে অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।
-          </p>
-          <button
-            type="button"
-            onClick={onBack}
-            className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#0D6E5E] px-5 py-2.5 text-sm font-semibold text-white"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            মূল সাইটে ফিরে যান
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const showRlsHint = isSupabaseConfigured && currentUser?.role !== 'admin';
 
   return (
     <div className="space-y-6">
+      {showRlsHint && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+          <span>
+            <strong>নিরাপত্তা নোট (Supabase RLS):</strong> এই প্যানেলটি সরাসরি URL দিয়ে খোলা গেলেও, প্রকৃত ইউজার তালিকা দেখতে বা পরিবর্তন করতে Supabase-এ <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px] dark:bg-amber-900/50">enable_realtime.sql</code> রান করে আপনার ইমেইলে <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px] dark:bg-amber-900/50">role = &apos;admin&apos;</code> সেট ও লগইন করা থাকতে হবে।
+          </span>
+        </div>
+      )}
+
       {/* Admin Header */}
       <div className="flex flex-col gap-4 rounded-2xl border border-purple-900/15 bg-gradient-to-br from-slate-900 via-slate-800 to-[#0B4F43] p-5 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div className="flex items-start gap-3">

@@ -237,7 +237,32 @@ export default function App() {
     );
   }
 
-  // Strict auth gate: show NOTHING before login
+  // Direct /admin URL access (no login gate on the panel shell; Navbar button stays hidden for non-admins)
+  if (!auth.currentUser && activeTab === 'admin') {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F14]">
+        <main className="mx-auto w-full max-w-7xl px-3 py-6 sm:px-6 sm:py-8">
+          <Suspense fallback={<ViewFallback />}>
+            <AdminPanel
+              isSupabaseConfigured={auth.isSupabaseConfigured}
+              currentUser={null}
+              users={auth.users}
+              invitations={auth.invitations}
+              onBack={() => navigateTab('dashboard')}
+              onRefresh={auth.refreshAdminData}
+              onUpdateRole={auth.updateUserRole}
+              onToggleBlock={auth.toggleBlockUser}
+              onDeleteUser={auth.deleteUser}
+              onInviteUser={auth.inviteUser}
+              onDeleteInvitation={auth.deleteInvitation}
+            />
+          </Suspense>
+        </main>
+      </div>
+    );
+  }
+
+  // Strict auth gate for the question bank itself: show NOTHING before login
   if (!auth.currentUser) {
     return (
       <LoginGate
@@ -386,7 +411,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'admin' && auth.currentUser.role === 'admin' && (
+          {activeTab === 'admin' && (
             <AdminPanel
               isSupabaseConfigured={auth.isSupabaseConfigured}
               currentUser={auth.currentUser}
@@ -401,27 +426,6 @@ export default function App() {
               onDeleteInvitation={auth.deleteInvitation}
             />
           )}
-
-          {activeTab === 'admin' && auth.currentUser.role !== 'admin' && (
-            <div className="mx-auto max-w-md py-16 text-center">
-              <div className="surface-card rounded-2xl p-8">
-                <Ban className="mx-auto h-10 w-10 text-rose-500" />
-                <h1 className="mt-3 text-lg font-bold text-slate-900 dark:text-white">
-                  প্রবেশাধিকার নেই
-                </h1>
-                <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-                  এই প্যানেলটি শুধুমাত্র অ্যাডমিনের জন্য সংরক্ষিত।
-                </p>
-                <button
-                  type="button"
-                  onClick={() => navigateTab('dashboard')}
-                  className="mt-5 rounded-xl bg-[#0D6E5E] px-4 py-2 text-xs font-bold text-white"
-                >
-                  ড্যাশবোর্ডে ফিরুন
-                </button>
-              </div>
-            </div>
-          )}
         </Suspense>
       </main>
 
@@ -432,8 +436,8 @@ export default function App() {
             {toBanglaDigits(manifest?.totalEditions ?? 37)}টি পরীক্ষা •{' '}
             {toBanglaDigits(manifest?.totalQuestions ?? 5010)}টি প্রশ্ন)
           </p>
-          <p className="flex flex-wrap items-center justify-center gap-3">
-            {currentEditionMeta?.pdfUrl && (
+          {currentEditionMeta?.pdfUrl && (
+            <p className="flex flex-wrap items-center justify-center gap-3">
               <a
                 href={currentEditionMeta.pdfUrl}
                 target="_blank"
@@ -442,19 +446,8 @@ export default function App() {
               >
                 {currentEditionMeta.labelBn} মূল PDF
               </a>
-            )}
-            <span>
-              উৎস:{' '}
-              <a
-                href="https://web.livemcq.com"
-                target="_blank"
-                rel="noreferrer"
-                className="font-medium text-[#0D6E5E] hover:underline dark:text-emerald-400"
-              >
-                LiveMCQ আর্কাইভ
-              </a>
-            </span>
-          </p>
+            </p>
+          )}
         </div>
       </footer>
 
