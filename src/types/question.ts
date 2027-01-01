@@ -48,6 +48,7 @@ export interface Question {
   repeatRisk: 'high' | 'medium' | 'low';
   repeatedIn?: string[];
   repeatNote?: string;
+  aliasIds?: string[];
   stats: LiveMcqStats;
   sourceNote?: string;
   /** 'curated' = 10th BCS handcrafted deep 4-option analysis; 'full' = LiveMCQ authentic explanation; 'smart' = cross-BCS smart card */
@@ -91,6 +92,7 @@ export interface BcsManifest {
   totalWithExplanation: number;
   totalRepeatedQuestions: number;
   missingEditions: number[];
+  duplicateAliases?: Record<string, string[]>;
   editions: BcsEditionMeta[];
 }
 

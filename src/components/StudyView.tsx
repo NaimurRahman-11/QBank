@@ -34,6 +34,7 @@ export type StatusFilter =
 interface StudyViewProps {
   questions: Question[];
   progress: UserProgressState;
+  duplicateAliases?: Record<string, string[]>;
   initialSubject?: SubjectKey | 'all';
   initialTopic?: string;
   initialSort?: SortKey;
@@ -56,6 +57,7 @@ const PAGE_SIZE = 10;
 export function StudyView({
   questions,
   progress,
+  duplicateAliases,
   initialSubject = 'all',
   initialTopic = '',
   initialSort = 'number',
@@ -226,21 +228,48 @@ export function StudyView({
     }
   };
 
-  // Summary counts for the color-coded question grid legend
+  // Resolve effective answer & read status (including exact repeat copies completed in chapter practice!)
+  const readSet = useMemo(() => new Set(progress.readIds), [progress.readIds]);
+
+  const getEffectiveStatus = (q: Question) => {
+    const directAns = progress.answers[q.id];
+    const directRead = readSet.has(q.id);
+    if (directAns || directRead) {
+      return { ans: directAns, isRead: directRead || Boolean(directAns), viaAlias: null as string | null };
+    }
+    const aliases = duplicateAliases?.[q.id] ?? [];
+    for (const aid of aliases) {
+      const aAns = progress.answers[aid];
+      const aRead = readSet.has(aid);
+      if (aAns || aRead) {
+        return { ans: aAns, isRead: true, viaAlias: aid };
+      }
+    }
+    return { ans: undefined, isRead: false, viaAlias: null as string | null };
+  };
+
+  // Summary counts & overall coverage bar for the color-coded question grid legend
   const gridStats = useMemo(() => {
     let correct = 0;
     let wrong = 0;
     let readOnly = 0;
     let cancelled = 0;
     for (const q of questions) {
-      const ans = progress.answers[q.id];
-      if (q.isCancelled) cancelled++;
-      else if (ans?.isCorrect) correct++;
+      if (q.isCancelled) {
+        cancelled++;
+        continue;
+      }
+      const { ans, isRead } = getEffectiveStatus(q);
+      if (ans?.isCorrect) correct++;
       else if (ans && !ans.isCorrect) wrong++;
-      else if (progress.readIds.includes(q.id)) readOnly++;
+      else if (isRead) readOnly++;
     }
-    return { correct, wrong, readOnly, cancelled };
-  }, [questions, progress.answers, progress.readIds]);
+    const validTotal = Math.max(0, questions.length - cancelled);
+    const covered = correct + wrong + readOnly;
+    const coveragePct = validTotal > 0 ? Math.min(100, Math.round((covered / validTotal) * 100)) : 0;
+    return { correct, wrong, readOnly, cancelled, covered, validTotal, coveragePct };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questions, progress.answers, readSet, duplicateAliases]);
 
   return (
     <div className="space-y-4">
@@ -498,10 +527,15 @@ export function StudyView({
         {/* Color-Coded Question Jump Grid */}
         {jumpOpen && questions.length > 0 && (
           <div className="animate-panel-reveal mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
-                সরাসরি প্রশ্নে যেতে বক্সে ক্লিক করুন:
-              </span>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+              <div className="bn-num flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  সরাসরি প্রশ্নে যেতে বক্সে ক্লিক করুন:
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-[#0D6E5E] dark:bg-emerald-950/50 dark:text-emerald-300">
+                  কভারেজ: {toBanglaDigits(gridStats.covered)} / {toBanglaDigits(gridStats.validTotal)} ({toBanglaDigits(gridStats.coveragePct)}%)
+                </span>
+              </div>
               <div className="bn-num flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="inline-flex items-center gap-1">
                   <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> সঠিক ({toBanglaDigits(gridStats.correct)})
@@ -522,14 +556,21 @@ export function StudyView({
                 </span>
               </div>
             </div>
+            {/* Compact BCS-edition coverage bar */}
+            <div className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div
+                className="h-full rounded-full bg-[#0D6E5E] transition-all duration-500 dark:bg-emerald-500"
+                style={{ width: `${gridStats.coveragePct}%` }}
+              />
+            </div>
             <div className="grid max-h-[168px] grid-cols-[repeat(auto-fill,minmax(36px,1fr))] gap-1.5 overflow-y-auto pr-0.5 sm:max-h-[200px]">
               {questions.map((q, idx) => {
-                const ans = progress.answers[q.id];
-                const isRead = progress.readIds.includes(q.id);
+                const { ans, isRead, viaAlias } = getEffectiveStatus(q);
                 const isBookmarked = progress.bookmarks.includes(q.id);
                 const displayNum = collectionBanner ? idx + 1 : q.number;
                 const isCurrent =
                   layoutMode === 'single' && filtered[safeSingleIndex]?.id === q.id;
+                const aliasEd = viaAlias ? viaAlias.match(/^bcs(\d+)-/)?.[1] : null;
 
                 let cls =
                   'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700';
@@ -547,7 +588,7 @@ export function StudyView({
                   <button
                     key={q.id}
                     type="button"
-                    title={`${collectionBanner ? `প্রশ্ন ${toBanglaDigits(displayNum)} (${q.examId.replace('bcs-', '')}তম • মূল ${toBanglaDigits(q.number)})` : `প্রশ্ন ${toBanglaDigits(q.number)}`}${isBookmarked ? ' • বুকমার্ক করা' : ''}`}
+                    title={`${collectionBanner ? `প্রশ্ন ${toBanglaDigits(displayNum)} (${q.examId.replace('bcs-', '')}তম • মূল ${toBanglaDigits(q.number)})` : `প্রশ্ন ${toBanglaDigits(q.number)}`}${aliasEd ? ` • ${toBanglaDigits(aliasEd)}তম বিসিএস/অধ্যায় থেকে সম্পন্ন` : ''}${isBookmarked ? ' • বুকমার্ক করা' : ''}`}
                     onClick={() => jumpToQuestion(q, idx)}
                     className={`bn-num relative flex h-8 items-center justify-center rounded-lg text-[11.5px] font-bold transition hover:scale-105 ${cls} ${
                       isCurrent
@@ -586,44 +627,47 @@ export function StudyView({
         </div>
       ) : (
         <div className="space-y-4">
-          {visibleList.map((q, idx) => (
-            <QuestionCard
-              key={q.id}
-              question={q}
-              displayNumber={
-                collectionBanner
-                  ? layoutMode === 'single'
-                    ? safeSingleIndex + 1
-                    : (safePage - 1) * PAGE_SIZE + idx + 1
-                  : undefined
-              }
-              answer={progress.answers[q.id]}
-              isRead={progress.readIds.includes(q.id)}
-              isBookmarked={progress.bookmarks.includes(q.id)}
-              note={progress.notes[q.id] ?? ''}
-              feedback={progress.feedback.find((f) => f.questionId === q.id)}
-              forceReveal={revealAll}
-              onSelectOption={(qId, selectedIdx, isCorrect) => {
-                pinQuestion(qId);
-                onSelectOption(qId, selectedIdx, isCorrect);
-              }}
-              onToggleRead={(qId) => {
-                pinQuestion(qId);
-                onToggleRead(qId);
-              }}
-              onMarkRead={(qId) => {
-                pinQuestion(qId);
-                onMarkRead(qId);
-              }}
-              onClearAnswer={(qId) => {
-                pinQuestion(qId);
-                onClearAnswer(qId);
-              }}
-              onToggleBookmark={onToggleBookmark}
-              onSaveNote={onSaveNote}
-              onOpenFeedback={onOpenFeedback}
-            />
-          ))}
+          {visibleList.map((q, idx) => {
+            const eff = getEffectiveStatus(q);
+            return (
+              <QuestionCard
+                key={q.id}
+                question={q}
+                displayNumber={
+                  collectionBanner
+                    ? layoutMode === 'single'
+                      ? safeSingleIndex + 1
+                      : (safePage - 1) * PAGE_SIZE + idx + 1
+                    : undefined
+                }
+                answer={eff.ans}
+                isRead={eff.isRead}
+                isBookmarked={progress.bookmarks.includes(q.id)}
+                note={progress.notes[q.id] ?? ''}
+                feedback={progress.feedback.find((f) => f.questionId === q.id)}
+                forceReveal={revealAll}
+                onSelectOption={(qId, selectedIdx, isCorrect) => {
+                  pinQuestion(qId);
+                  onSelectOption(qId, selectedIdx, isCorrect);
+                }}
+                onToggleRead={(qId) => {
+                  pinQuestion(qId);
+                  onToggleRead(eff.viaAlias ?? qId);
+                }}
+                onMarkRead={(qId) => {
+                  pinQuestion(qId);
+                  onMarkRead(qId);
+                }}
+                onClearAnswer={(qId) => {
+                  pinQuestion(qId);
+                  onClearAnswer(eff.viaAlias ?? qId);
+                }}
+                onToggleBookmark={onToggleBookmark}
+                onSaveNote={onSaveNote}
+                onOpenFeedback={onOpenFeedback}
+              />
+            );
+          })}
         </div>
       )}
 

@@ -487,6 +487,7 @@ export default function App() {
             <StudyView
               questions={activeStudyQuestions}
               progress={progress}
+              duplicateAliases={manifest?.duplicateAliases}
               initialSubject={studySubject}
               initialTopic={studyTopic}
               initialSort={studySort}
