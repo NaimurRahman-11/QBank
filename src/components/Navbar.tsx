@@ -30,6 +30,7 @@ interface NavbarProps {
   bookmarkCount: number;
   feedbackCount: number;
   currentUser: AppUserProfile | null;
+  showEditionSelect?: boolean;
   onOpenAuth: () => void;
   onSignOut: () => void;
   onOpenAdmin: () => void;
@@ -55,6 +56,7 @@ export function Navbar({
   bookmarkCount,
   feedbackCount,
   currentUser,
+  showEditionSelect = true,
   onOpenAuth,
   onSignOut,
   onOpenAdmin,
@@ -86,28 +88,30 @@ export function Navbar({
               </div>
             </button>
 
-            {/* Compact BCS Edition Switcher */}
-            <div className="relative min-w-0">
-              <select
-                id="navbar-edition-select"
-                name="editionSelect"
-                aria-label="বিসিএস সংস্করণ নির্বাচন করুন"
-                value={selectedEdition}
-                onChange={(e) => onSelectEdition(Number(e.target.value))}
-                className="bn-num max-w-[140px] appearance-none truncate rounded-lg border border-emerald-200 bg-emerald-50/90 py-1.5 pl-2.5 pr-6 text-xs font-bold text-[#0D6E5E] focus:border-[#0D6E5E] focus:outline-none sm:max-w-none sm:pr-7 dark:border-emerald-700/70 dark:bg-emerald-950/50 dark:text-emerald-200"
-              >
-                {editions.length > 0 ? (
-                  editions.map((ed) => (
-                    <option key={ed.id} value={ed.number}>
-                      {ed.labelBn} ({toBanglaDigits(ed.questionCount)})
-                    </option>
-                  ))
-                ) : (
-                  <option value={10}>১০ম বিসিএস (১০০)</option>
-                )}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#0D6E5E] dark:text-emerald-300" />
-            </div>
+            {/* Compact BCS Edition Switcher — only shown when viewing BCS questionnaires or model test */}
+            {showEditionSelect && (
+              <div className="relative min-w-0">
+                <select
+                  id="navbar-edition-select"
+                  name="editionSelect"
+                  aria-label="বিসিএস সংস্করণ নির্বাচন করুন"
+                  value={selectedEdition}
+                  onChange={(e) => onSelectEdition(Number(e.target.value))}
+                  className="bn-num max-w-[140px] appearance-none truncate rounded-lg border border-emerald-200 bg-emerald-50/90 py-1.5 pl-2.5 pr-6 text-xs font-bold text-[#0D6E5E] focus:border-[#0D6E5E] focus:outline-none sm:max-w-none sm:pr-7 dark:border-emerald-700/70 dark:bg-emerald-950/50 dark:text-emerald-200"
+                >
+                  {editions.length > 0 ? (
+                    editions.map((ed) => (
+                      <option key={ed.id} value={ed.number}>
+                        {ed.labelBn} ({toBanglaDigits(ed.questionCount)})
+                      </option>
+                    ))
+                  ) : (
+                    <option value={10}>১০ম বিসিএস (১০০)</option>
+                  )}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#0D6E5E] dark:text-emerald-300" />
+              </div>
+            )}
           </div>
 
           {/* Desktop Center Nav */}

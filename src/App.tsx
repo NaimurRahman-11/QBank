@@ -442,6 +442,7 @@ export default function App() {
         bookmarkCount={progress.bookmarks.length}
         feedbackCount={progress.feedback.length}
         currentUser={auth.currentUser}
+        showEditionSelect={!customCollection && (activeTab === 'study' || activeTab === 'exam')}
         onOpenAuth={() => setAuthOpen(true)}
         onSignOut={auth.signOut}
         onOpenAdmin={() => navigateTab('admin')}
