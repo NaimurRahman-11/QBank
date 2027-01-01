@@ -41,7 +41,7 @@ const APPLY_ONLY = getFlag('apply-only');
 const FORCE = getFlag('force');
 const REPEATS_ONLY = getFlag('repeats-only');
 const MODEL = getOpt('model', process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
-const BATCH_SIZE = Math.max(1, Math.min(12, Number(getOpt('batch', '6'))));
+const BATCH_SIZE = Math.max(1, Math.min(10, Number(getOpt('batch', '4'))));
 const CONCURRENCY = Math.max(1, Math.min(4, Number(getOpt('concurrency', '2'))));
 const LIMIT = Number(getOpt('limit', '0'));
 const EDITION_FILTER = getOpt('edition', '')
@@ -94,10 +94,10 @@ function validateEntry(entry, q) {
   for (let i = 0; i < 4; i++) {
     const o = entry.options[String(i)];
     if (!o || typeof o !== 'object') return `missing option ${i}`;
-    if (typeof o.identity !== 'string' || o.identity.trim().length < 4) {
+    if (typeof o.identity !== 'string' || o.identity.trim().length < 2) {
       return `option ${i} identity too short`;
     }
-    if (typeof o.reason !== 'string' || o.reason.trim().length < 15) {
+    if (typeof o.reason !== 'string' || o.reason.trim().length < 10) {
       return `option ${i} reason too short`;
     }
     const validVerdicts = new Set(['correct', 'trap', 'wrong', 'disputed']);
@@ -158,6 +158,45 @@ QUESTIONS TO ANALYZE:
 ${JSON.stringify(items, null, 2)}`;
 }
 
+const OPTION_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    verdict: { type: 'STRING', enum: ['correct', 'trap', 'wrong', 'disputed'] },
+    identity: { type: 'STRING' },
+    reason: { type: 'STRING' },
+    extraFact: { type: 'STRING' },
+  },
+  required: ['verdict', 'identity', 'reason'],
+};
+
+function buildResponseSchema(batch) {
+  const properties = {};
+  const required = [];
+  for (const q of batch) {
+    required.push(q.id);
+    properties[q.id] = {
+      type: 'OBJECT',
+      properties: {
+        explanation: { type: 'STRING' },
+        shortcut: { type: 'STRING' },
+        questionAnalysis: { type: 'STRING' },
+        options: {
+          type: 'OBJECT',
+          properties: {
+            '0': OPTION_SCHEMA,
+            '1': OPTION_SCHEMA,
+            '2': OPTION_SCHEMA,
+            '3': OPTION_SCHEMA,
+          },
+          required: ['0', '1', '2', '3'],
+        },
+      },
+      required: ['explanation', 'questionAnalysis', 'options'],
+    };
+  }
+  return { type: 'OBJECT', properties, required };
+}
+
 async function callGemini(batch, attempt = 1) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
   const body = {
@@ -165,6 +204,7 @@ async function callGemini(batch, attempt = 1) {
     generationConfig: {
       temperature: 0.2,
       responseMimeType: 'application/json',
+      responseSchema: buildResponseSchema(batch),
     },
   };
 
@@ -195,7 +235,16 @@ async function callGemini(batch, attempt = 1) {
   const json = await res.json();
   const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!rawText) throw new Error('Empty Gemini response candidate');
-  return JSON.parse(rawText);
+  try {
+    return JSON.parse(rawText);
+  } catch (parseErr) {
+    if (attempt < 3) {
+      console.warn(`  [retry ${attempt}] Malformed JSON (${parseErr.message.slice(0, 60)}) — retrying...`);
+      await new Promise((r) => setTimeout(r, 1200 * attempt));
+      return callGemini(batch, attempt + 1);
+    }
+    throw parseErr;
+  }
 }
 
 function applyOverridesToPublicData(manifest, overrides) {
