@@ -8,7 +8,6 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
-  ChevronsUpDown,
 } from 'lucide-react';
 import type {
   GlobalChapterEntry,
@@ -36,8 +35,8 @@ export function ChaptersView({
   const [selectedSubject, setSelectedSubject] = useState<SubjectKey | 'all'>('all');
   const [search, setSearch] = useState('');
   const [onlyRepeats, setOnlyRepeats] = useState(false);
-  // By default only open Bangla so the page is calm, structured & easy to navigate!
-  const [expandedSubjects, setExpandedSubjects] = useState<SubjectKey[]>(['bangla']);
+  // Exclusive single-drawer accordion: only one subject open at a time!
+  const [expandedSubject, setExpandedSubject] = useState<SubjectKey | null>('bangla');
 
   const allEntries: GlobalChapterEntry[] = useMemo(() => {
     if (globalChapters.length > 0) return globalChapters;
@@ -98,21 +97,7 @@ export function ChaptersView({
   }, [allEntries, search, selectedSubject, onlyRepeats]);
 
   const toggleSubject = (key: SubjectKey) => {
-    setExpandedSubjects((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
-  };
-
-  const allExpanded =
-    subjectGroups.length > 0 &&
-    subjectGroups.every((g) => expandedSubjects.includes(g.meta.key));
-
-  const toggleAllSubjects = () => {
-    if (allExpanded) {
-      setExpandedSubjects([]);
-    } else {
-      setExpandedSubjects(subjectGroups.map((g) => g.meta.key));
-    }
+    setExpandedSubject((prev) => (prev === key ? null : key));
   };
 
   const totalQs = allEntries.reduce((s, c) => s + c.totalCount, 0);
@@ -197,14 +182,6 @@ export function ChaptersView({
               <Repeat className="h-3.5 w-3.5" />
               পুনরাবৃত্ত
             </button>
-            <button
-              type="button"
-              onClick={toggleAllSubjects}
-              className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-[#0D6E5E]/40 sm:flex-initial dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            >
-              <ChevronsUpDown className="h-3.5 w-3.5" />
-              {allExpanded ? 'সব বন্ধ' : 'সব খুলুন'}
-            </button>
           </div>
         </div>
 
@@ -227,9 +204,7 @@ export function ChaptersView({
               type="button"
               onClick={() => {
                 setSelectedSubject(s.key);
-                if (!expandedSubjects.includes(s.key)) {
-                  setExpandedSubjects((prev) => [...prev, s.key]);
-                }
+                setExpandedSubject(s.key);
               }}
               className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition sm:py-1 ${
                 selectedSubject === s.key
@@ -258,7 +233,7 @@ export function ChaptersView({
             const isOpen =
               search.trim().length > 0 ||
               selectedSubject !== 'all' ||
-              expandedSubjects.includes(meta.key);
+              expandedSubject === meta.key;
 
             return (
               <div
