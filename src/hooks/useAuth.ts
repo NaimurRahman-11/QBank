@@ -299,6 +299,7 @@ export function useAuth(
         .single();
 
       if (error) {
+        console.warn('[ProshnoLab Sync] Upload failed:', error.code, error.message);
         setSyncStatus('error');
         return false;
       }
@@ -421,6 +422,7 @@ export function useAuth(
           .maybeSingle();
 
         if (error) {
+          console.warn('[ProshnoLab Sync] Pull failed:', error.code, error.message);
           if (isInitial) {
             hydratedUserIdRef.current = userId;
           }

@@ -109,7 +109,12 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
--- 6. Row Level Security (RLS)
+-- 6. Data API Grants & Row Level Security (RLS)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.user_progress to authenticated;
+grant select, insert, update, delete on public.user_invitations to authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.user_progress enable row level security;
 alter table public.user_invitations enable row level security;

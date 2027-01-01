@@ -291,9 +291,6 @@ export default function App() {
         bookmarkCount={progress.bookmarks.length}
         feedbackCount={progress.feedback.length}
         currentUser={auth.currentUser}
-        syncStatus={auth.syncStatus}
-        isRealtimeLive={auth.isRealtimeLive}
-        onSyncNow={auth.syncNow}
         onOpenAuth={() => setAuthOpen(true)}
         onSignOut={auth.signOut}
         onOpenAdmin={() => navigateTab('admin')}

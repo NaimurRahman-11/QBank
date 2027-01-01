@@ -12,9 +12,6 @@ import {
   Shield,
   LogIn,
   LogOut,
-  CloudCheck,
-  CloudOff,
-  RefreshCw,
 } from 'lucide-react';
 import type { BcsEditionMeta } from '../types/question';
 import type { AppUserProfile } from '../hooks/useAuth';
@@ -33,9 +30,6 @@ interface NavbarProps {
   bookmarkCount: number;
   feedbackCount: number;
   currentUser: AppUserProfile | null;
-  syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
-  isRealtimeLive?: boolean;
-  onSyncNow?: () => void;
   onOpenAuth: () => void;
   onSignOut: () => void;
   onOpenAdmin: () => void;
@@ -61,9 +55,6 @@ export function Navbar({
   bookmarkCount,
   feedbackCount,
   currentUser,
-  syncStatus,
-  isRealtimeLive,
-  onSyncNow,
   onOpenAuth,
   onSignOut,
   onOpenAdmin,
@@ -148,47 +139,6 @@ export function Navbar({
 
           {/* Right Actions */}
           <div className="flex shrink-0 items-center gap-1.5">
-            {currentUser && (
-              <button
-                type="button"
-                onClick={onSyncNow}
-                title={
-                  syncStatus === 'syncing'
-                    ? 'অগ্রগতি সিঙ্ক হচ্ছে...'
-                    : syncStatus === 'error'
-                    ? 'সিঙ্ক করতে সমস্যা হয়েছে — আবার চেষ্টা করতে ক্লিক করুন'
-                    : isRealtimeLive
-                    ? 'রিয়েলটাইম সিঙ্ক চালু আছে (সব ডিভাইসে তাৎক্ষণিক আপডেট)'
-                    : 'ক্লাউডে সিঙ্কড — এখনই রিফ্রেশ করতে ক্লিক করুন'
-                }
-                aria-label="সিঙ্ক অবস্থা"
-                className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition ${
-                  syncStatus === 'error'
-                    ? 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-400'
-                    : syncStatus === 'syncing'
-                    ? 'border-blue-200 bg-blue-50 text-blue-600 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-400'
-                    : 'border-emerald-200/80 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300'
-                }`}
-              >
-                {syncStatus === 'syncing' ? (
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                ) : syncStatus === 'error' ? (
-                  <CloudOff className="h-3.5 w-3.5" />
-                ) : (
-                  <CloudCheck className="h-3.5 w-3.5" />
-                )}
-                <span className="hidden xl:inline">
-                  {syncStatus === 'syncing'
-                    ? 'সিঙ্ক হচ্ছে'
-                    : syncStatus === 'error'
-                    ? 'পুনঃচেষ্টা'
-                    : isRealtimeLive
-                    ? 'লাইভ সিঙ্ক'
-                    : 'সিঙ্কড'}
-                </span>
-              </button>
-            )}
-
             {showAdminBtn && (
               <button
                 type="button"
