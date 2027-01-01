@@ -83,6 +83,17 @@ export function StudyView({
   const [page, setPage] = useState(1);
   const [singleIndex, setSingleIndex] = useState(0);
   const [jumpOpen, setJumpOpen] = useState(false);
+  // Keep questions in place right after answering / marking read so users can inspect correctness & explanations!
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => new Set());
+
+  const pinQuestion = (id: string) => {
+    setPinnedIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  };
 
   // Sync incoming navigation triggers
   useEffect(() => {
@@ -93,7 +104,8 @@ export function StudyView({
     setRevealAll(initialRevealAll);
     setPage(1);
     setSingleIndex(0);
-  }, [initialSubject, initialTopic, initialSort, initialStatus, initialRevealAll]);
+    setPinnedIds(new Set());
+  }, [initialSubject, initialTopic, initialSort, initialStatus, initialRevealAll, questions]);
 
   const filtered = useMemo(() => {
     const qLower = search.trim().toLowerCase();
@@ -105,11 +117,14 @@ export function StudyView({
       const ans = progress.answers[q.id];
       const bookmarked = progress.bookmarks.includes(q.id);
       const isRead = progress.readIds.includes(q.id);
-      if (status === 'unread' && isRead) return false;
-      if (status === 'unanswered' && ans !== undefined) return false;
-      if (status === 'correct' && !ans?.isCorrect) return false;
-      if (status === 'wrong' && (ans === undefined || ans.isCorrect)) return false;
-      if (status === 'bookmarked' && !bookmarked) return false;
+      const isPinned = pinnedIds.has(q.id);
+      if (!isPinned) {
+        if (status === 'unread' && isRead) return false;
+        if (status === 'unanswered' && ans !== undefined) return false;
+        if (status === 'correct' && !ans?.isCorrect) return false;
+        if (status === 'wrong' && (ans === undefined || ans.isCorrect)) return false;
+        if (status === 'bookmarked' && !bookmarked) return false;
+      }
       if (status === 'repeated' && !(q.repeatedIn && q.repeatedIn.length > 1)) return false;
 
       if (qLower) {
@@ -145,7 +160,7 @@ export function StudyView({
       list.sort((a, b) => b.stats.skipPct - a.stats.skipPct);
     }
     return list;
-  }, [questions, search, subject, topic, difficulty, status, sortBy, progress, collectionBanner]);
+  }, [questions, search, subject, topic, difficulty, status, sortBy, progress, collectionBanner, pinnedIds]);
 
   useEffect(() => {
     if (initialFocusQuestion === null) return;
@@ -163,9 +178,10 @@ export function StudyView({
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
+  const safeSingleIndex = Math.min(singleIndex, Math.max(0, filtered.length - 1));
   const visibleList =
     layoutMode === 'single'
-      ? filtered.slice(singleIndex, singleIndex + 1)
+      ? filtered.slice(safeSingleIndex, safeSingleIndex + 1)
       : filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const resetFilters = () => {
@@ -177,6 +193,7 @@ export function StudyView({
     setSortBy('number');
     setPage(1);
     setSingleIndex(0);
+    setPinnedIds(new Set());
   };
 
   const hasActiveFilters =
@@ -410,6 +427,7 @@ export function StudyView({
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value as StatusFilter);
+                setPinnedIds(new Set());
                 setPage(1);
                 setSingleIndex(0);
               }}
@@ -536,7 +554,7 @@ export function StudyView({
               displayNumber={
                 collectionBanner
                   ? layoutMode === 'single'
-                    ? singleIndex + 1
+                    ? safeSingleIndex + 1
                     : (safePage - 1) * PAGE_SIZE + idx + 1
                   : undefined
               }
@@ -546,10 +564,22 @@ export function StudyView({
               note={progress.notes[q.id] ?? ''}
               feedback={progress.feedback.find((f) => f.questionId === q.id)}
               forceReveal={revealAll}
-              onSelectOption={onSelectOption}
-              onToggleRead={onToggleRead}
-              onMarkRead={onMarkRead}
-              onClearAnswer={onClearAnswer}
+              onSelectOption={(qId, selectedIdx, isCorrect) => {
+                pinQuestion(qId);
+                onSelectOption(qId, selectedIdx, isCorrect);
+              }}
+              onToggleRead={(qId) => {
+                pinQuestion(qId);
+                onToggleRead(qId);
+              }}
+              onMarkRead={(qId) => {
+                pinQuestion(qId);
+                onMarkRead(qId);
+              }}
+              onClearAnswer={(qId) => {
+                pinQuestion(qId);
+                onClearAnswer(qId);
+              }}
               onToggleBookmark={onToggleBookmark}
               onSaveNote={onSaveNote}
               onOpenFeedback={onOpenFeedback}
@@ -565,7 +595,7 @@ export function StudyView({
             <>
               <button
                 type="button"
-                disabled={singleIndex <= 0}
+                disabled={safeSingleIndex <= 0}
                 onClick={() => {
                   setSingleIndex((i) => Math.max(0, i - 1));
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -576,11 +606,11 @@ export function StudyView({
                 পূর্ববর্তী প্রশ্ন
               </button>
               <span className="bn-num text-xs font-semibold text-slate-600 dark:text-slate-300">
-                {toBanglaDigits(singleIndex + 1)} / {toBanglaDigits(filtered.length)}
+                {toBanglaDigits(safeSingleIndex + 1)} / {toBanglaDigits(filtered.length)}
               </span>
               <button
                 type="button"
-                disabled={singleIndex >= filtered.length - 1}
+                disabled={safeSingleIndex >= filtered.length - 1}
                 onClick={() => {
                   setSingleIndex((i) => Math.min(filtered.length - 1, i + 1));
                   window.scrollTo({ top: 0, behavior: 'smooth' });
