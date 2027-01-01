@@ -93,36 +93,33 @@ export function useBcsBank(initialEdition = 10) {
     initialEdition !== 10 ? `${initialEdition}তম বিসিএস প্রশ্ন লোড হচ্ছে...` : ''
   );
 
-  // In-memory edition cache
-  const cacheRef = useRef<Map<number, Question[]>>(new Map([[10, BCS_10_QUESTIONS]]));
+  // In-memory edition cache (always loads canonical JSONs — BCS_10_QUESTIONS is only an offline fallback!)
+  const cacheRef = useRef<Map<number, Question[]>>(new Map());
 
   useEffect(() => {
     let active = true;
     const tasks: Promise<unknown>[] = [
       fetch('/data/bcs/manifest.json').then((r) => r.json() as Promise<BcsManifest>),
       fetch('/data/bcs/chapters.json').then((r) => r.json() as Promise<GlobalChapterEntry[]>),
+      fetch(`/data/bcs/bcs-${initialEdition}.json`).then((r) =>
+        r.ok ? (r.json() as Promise<Question[]>) : BCS_10_QUESTIONS
+      ),
     ];
-    if (initialEdition !== 10) {
-      tasks.push(
-        fetch(`/data/bcs/bcs-${initialEdition}.json`).then((r) =>
-          r.ok ? (r.json() as Promise<Question[]>) : BCS_10_QUESTIONS
-        )
-      );
-    }
     Promise.all(tasks)
       .then(([m, c, initQs]) => {
         if (!active) return;
         setManifest(m as BcsManifest);
         setChapters(c as GlobalChapterEntry[]);
-        if (initialEdition !== 10 && Array.isArray(initQs)) {
+        if (Array.isArray(initQs)) {
           cacheRef.current.set(initialEdition, initQs as Question[]);
           setEditionQuestions(initQs as Question[]);
-          setLoading(false);
-          setLoadingMessage('');
         }
+        setLoading(false);
+        setLoadingMessage('');
       })
       .catch(() => {
-        if (active && initialEdition !== 10) {
+        if (active) {
+          cacheRef.current.set(10, BCS_10_QUESTIONS);
           setEditionQuestions(BCS_10_QUESTIONS);
           setSelectedEdition(10);
           setLoading(false);
@@ -174,10 +171,11 @@ export function useBcsBank(initialEdition = 10) {
       setLoadingMessage(`‘${topic}’ অধ্যায়ের সব বিসিএস প্রশ্ন সংগ্রহ হচ্ছে...`);
       try {
         const chunks = await Promise.all(targetEds.map((n) => fetchEdition(n)));
+        const idSet = entry?.questionIds ? new Set(entry.questionIds) : null;
         const matched = dedupeCollectionQuestions(
           chunks
             .flat()
-            .filter((q) => q.subject === subject && q.topic === topic)
+            .filter((q) => (idSet ? idSet.has(q.id) : q.subject === subject && q.topic === topic))
         );
         // Sort newest BCS first, then question number
         matched.sort((a, b) => examNumOf(b) - examNumOf(a) || a.number - b.number);
