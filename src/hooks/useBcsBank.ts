@@ -7,6 +7,80 @@ import type {
 } from '../types/question';
 import { BCS_10_QUESTIONS } from '../data/bcs/bcs10';
 
+const DEPTH_RANK: Record<string, number> = { curated: 3, full: 2, smart: 1 };
+
+function normalizeDedupText(s: string): string {
+  return String(s || '')
+    .normalize('NFC')
+    .replace(/\u09BC/g, '')
+    .replace(/য়/g, 'য')
+    .replace(/ড়/g, 'ড')
+    .replace(/ঢ়/g, 'ঢ')
+    .replace(/\u200c|\u200d/g, '')
+    .replace(/মুহাম্মদ/g, 'মুহম্মদ')
+    .toLowerCase()
+    .replace(/['’‘"“”`—–\-:;,.?!()[\]{}_।…/\\]/g, '')
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+function examNumOf(q: Question): number {
+  return Number(q.examId.replace('bcs-', '')) || 0;
+}
+
+/** Deduplicate exact repeated questions for chapter-wise & repeats collections, keeping the richest/newest copy and preserving all repeatedIn badges. */
+export function dedupeCollectionQuestions(list: Question[]): Question[] {
+  const groups = new Map<string, Question[]>();
+  for (const q of list) {
+    const ansText = q.options[q.correctIndex]?.text ?? '';
+    const key = `${normalizeDedupText(q.question)}::${normalizeDedupText(ansText)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(q);
+  }
+
+  const out: Question[] = [];
+  for (const group of groups.values()) {
+    if (group.length === 1) {
+      out.push(group[0]);
+      continue;
+    }
+    group.sort(
+      (a, b) =>
+        (DEPTH_RANK[b.analysisDepth ?? 'smart'] ?? 0) -
+          (DEPTH_RANK[a.analysisDepth ?? 'smart'] ?? 0) ||
+        examNumOf(b) - examNumOf(a)
+    );
+    const best = group[0];
+    // Merge all repeatedIn labels across the duplicate copies so no edition badge is lost
+    const mergedSet = new Set<string>();
+    for (const item of group) {
+      for (const r of item.repeatedIn ?? []) mergedSet.add(r);
+    }
+    const mergedRepeatedIn =
+      mergedSet.size > 0
+        ? [...mergedSet].sort((a, b) => {
+            const na = parseInt(a.replace(/[০-৯]/g, (c) => String('০১২৩৪৫৬৭৮৯'.indexOf(c))), 10);
+            const nb = parseInt(b.replace(/[০-৯]/g, (c) => String('০১২৩৪৫৬৭৮৯'.indexOf(c))), 10);
+            return (isNaN(na) ? 999 : na) - (isNaN(nb) ? 999 : nb);
+          })
+        : best.repeatedIn;
+
+    out.push({
+      ...best,
+      ...(mergedRepeatedIn && mergedRepeatedIn.length > 1
+        ? {
+            repeatedIn: mergedRepeatedIn,
+            repeatRisk: 'high' as const,
+            repeatNote:
+              best.repeatNote ||
+              `এই প্রশ্নটি ${mergedRepeatedIn.join(', ')} বিসিএস প্রিলিমিনারি পরীক্ষায় সরাসরি পুনরাবৃত্ত হয়েছে।`,
+          }
+        : {}),
+    });
+  }
+  return out;
+}
+
 export function useBcsBank(initialEdition = 10) {
   const [manifest, setManifest] = useState<BcsManifest | null>(null);
   const [chapters, setChapters] = useState<GlobalChapterEntry[]>([]);
@@ -100,15 +174,13 @@ export function useBcsBank(initialEdition = 10) {
       setLoadingMessage(`‘${topic}’ অধ্যায়ের সব বিসিএস প্রশ্ন সংগ্রহ হচ্ছে...`);
       try {
         const chunks = await Promise.all(targetEds.map((n) => fetchEdition(n)));
-        const matched = chunks
-          .flat()
-          .filter((q) => q.subject === subject && q.topic === topic);
+        const matched = dedupeCollectionQuestions(
+          chunks
+            .flat()
+            .filter((q) => q.subject === subject && q.topic === topic)
+        );
         // Sort newest BCS first, then question number
-        matched.sort((a, b) => {
-          const ea = Number(a.examId.replace('bcs-', '')) || 0;
-          const eb = Number(b.examId.replace('bcs-', '')) || 0;
-          return eb - ea || a.number - b.number;
-        });
+        matched.sort((a, b) => examNumOf(b) - examNumOf(a) || a.number - b.number);
         return matched;
       } finally {
         setLoading(false);
@@ -135,17 +207,14 @@ export function useBcsBank(initialEdition = 10) {
     setLoadingMessage('১০ম–৫০তম বিসিএস-এর সকল পুনরাবৃত্ত প্রশ্ন একত্র করা হচ্ছে...');
     try {
       const chunks = await Promise.all(edsWithRepeats.map((n) => fetchEdition(n)));
-      return chunks
-        .flat()
-        .filter((q) => q.repeatedIn && q.repeatedIn.length > 1)
-        .sort((a, b) => {
-          const ra = a.repeatedIn?.length ?? 0;
-          const rb = b.repeatedIn?.length ?? 0;
-          if (rb !== ra) return rb - ra;
-          const ea = Number(a.examId.replace('bcs-', '')) || 0;
-          const eb = Number(b.examId.replace('bcs-', '')) || 0;
-          return ea - eb || a.number - b.number;
-        });
+      return dedupeCollectionQuestions(
+        chunks.flat().filter((q) => q.repeatedIn && q.repeatedIn.length > 1)
+      ).sort((a, b) => {
+        const ra = a.repeatedIn?.length ?? 0;
+        const rb = b.repeatedIn?.length ?? 0;
+        if (rb !== ra) return rb - ra;
+        return examNumOf(b) - examNumOf(a) || a.number - b.number;
+      });
     } finally {
       setLoading(false);
       setLoadingMessage('');

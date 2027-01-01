@@ -293,7 +293,7 @@ export default function App() {
       const qs = await loadChapterQuestions(subject, topic);
       setCustomCollection({
         title: `অধ্যায়ভিত্তিক অনুশীলন: ${topic}`,
-        subtitle: `১০ম–৫০তম বিসিএস থেকে মোট ${toBanglaDigits(qs.length)}টি প্রশ্ন একত্র করা হয়েছে (নতুন থেকে পুরোনো ক্রমে)`,
+        subtitle: `১০ম–৫০তম বিসিএস থেকে ${toBanglaDigits(qs.length)}টি অনন্য প্রশ্ন (পুনরাবৃত্ত প্রশ্ন একবার দেখিয়ে ব্যাজে সব বিসিএস উল্লেখ করা হয়েছে)`,
         questions: qs,
       });
       setStudySubject('all');
