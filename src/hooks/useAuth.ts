@@ -1,6 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { UserProgressState } from '../types/question';
+import {
+  PROGRESS_OWNER_KEY,
+  mergeProgressStates,
+  normalizeRemoteProgress,
+  type HydrateMode,
+} from './useLocalStorage';
 
 export type UserRole = 'user' | 'moderator' | 'admin';
 export type UserStatus = 'active' | 'blocked' | 'invited';
@@ -35,6 +41,7 @@ export interface UserInvitation {
 const DEMO_USERS_KEY = 'proshnolab_demo_users_v1';
 const DEMO_INVITES_KEY = 'proshnolab_demo_invites_v1';
 const DEMO_SESSION_KEY = 'proshnolab_demo_session_v1';
+const PROGRESS_DIRTY_KEY = 'proshnolab_progress_dirty_v1';
 
 const SEED_DEMO_USERS: AppUserProfile[] = [
   {
@@ -111,9 +118,43 @@ export function normalizeBdPhone(raw: string): string {
   return raw.startsWith('+') ? raw : `+${digits}`;
 }
 
+function progressSignature(p: UserProgressState): string {
+  return JSON.stringify({
+    answers: p.answers,
+    readIds: p.readIds,
+    bookmarks: p.bookmarks,
+    notes: p.notes,
+    feedback: p.feedback,
+    examHistory: p.examHistory,
+  });
+}
+
+function rowToProgress(row: Record<string, unknown>): UserProgressState {
+  return normalizeRemoteProgress({
+    answers: (row.answers as UserProgressState['answers']) ?? {},
+    readIds: (row.read_ids as string[]) ?? [],
+    bookmarks: (row.bookmarks as string[]) ?? [],
+    notes: (row.notes as Record<string, string>) ?? {},
+    feedback: (row.feedback as UserProgressState['feedback']) ?? [],
+    examHistory: (row.exam_history as UserProgressState['examHistory']) ?? [],
+  });
+}
+
+function isProgressEmpty(p: UserProgressState): boolean {
+  return (
+    Object.keys(p.answers).length === 0 &&
+    p.readIds.length === 0 &&
+    p.bookmarks.length === 0 &&
+    Object.keys(p.notes).length === 0 &&
+    p.feedback.length === 0 &&
+    p.examHistory.length === 0
+  );
+}
+
 export function useAuth(
   progress: UserProgressState,
-  onHydrateProgress?: (remote: Partial<UserProgressState>) => void
+  onHydrateProgress?: (remote: Partial<UserProgressState>, mode?: HydrateMode) => void,
+  onClearLocalProgress?: () => void
 ) {
   const [currentUser, setCurrentUser] = useState<AppUserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
@@ -121,6 +162,29 @@ export function useAuth(
   const [users, setUsers] = useState<AppUserProfile[]>([]);
   const [invitations, setInvitations] = useState<UserInvitation[]>([]);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [isRealtimeLive, setIsRealtimeLive] = useState(false);
+
+  // Refs to keep realtime sync race-free and echo-free
+  const progressRef = useRef<UserProgressState>(progress);
+  const onHydrateRef = useRef(onHydrateProgress);
+  const onClearRef = useRef(onClearLocalProgress);
+  const activeUserIdRef = useRef<string | null>(null);
+  const hydratedUserIdRef = useRef<string | null>(null);
+  const lastRemoteUpdatedAtRef = useRef<string | null>(null);
+  const lastUploadedSigRef = useRef<string>('');
+  const suppressNextUploadRef = useRef(false);
+  const pendingUploadRef = useRef(false);
+  const uploadTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    progressRef.current = progress;
+  }, [progress]);
+  useEffect(() => {
+    onHydrateRef.current = onHydrateProgress;
+  }, [onHydrateProgress]);
+  useEffect(() => {
+    onClearRef.current = onClearLocalProgress;
+  }, [onClearLocalProgress]);
 
   // --- Load Demo state when Supabase isn't configured ---
   useEffect(() => {
@@ -145,7 +209,6 @@ export function useAuth(
     setAuthLoading(false);
   }, []);
 
-  // Persist demo users & invitations
   const saveDemoUsers = useCallback((next: AppUserProfile[]) => {
     setUsers(next);
     try {
@@ -164,7 +227,6 @@ export function useAuth(
     }
   }, []);
 
-  // --- Real Supabase Session Hydration ---
   const mapRowToProfile = (row: Record<string, unknown>): AppUserProfile => ({
     id: String(row.id),
     fullName: String(row.full_name ?? 'পরীক্ষার্থী'),
@@ -204,6 +266,214 @@ export function useAuth(
     }
   }, []);
 
+  // --- Core Cloud Upload helper ---
+  const pushProgressToCloud = useCallback(async (userId: string, snapshot: UserProgressState) => {
+    if (!isSupabaseConfigured || !supabase) return false;
+    const sig = progressSignature(snapshot);
+    const answeredList = Object.values(snapshot.answers);
+    const attempted = answeredList.length;
+    const correct = answeredList.filter((a) => a.isCorrect).length;
+    const accuracy = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
+
+    setSyncStatus('syncing');
+    pendingUploadRef.current = false;
+
+    try {
+      const nowIso = new Date().toISOString();
+      const { data, error } = await supabase
+        .from('user_progress')
+        .upsert(
+          {
+            user_id: userId,
+            answers: snapshot.answers,
+            read_ids: snapshot.readIds,
+            bookmarks: snapshot.bookmarks,
+            notes: snapshot.notes,
+            feedback: snapshot.feedback,
+            exam_history: snapshot.examHistory,
+            updated_at: nowIso,
+          },
+          { onConflict: 'user_id' }
+        )
+        .select('updated_at')
+        .single();
+
+      if (error) {
+        setSyncStatus('error');
+        return false;
+      }
+
+      if (data?.updated_at) {
+        lastRemoteUpdatedAtRef.current = String(data.updated_at);
+      }
+      lastUploadedSigRef.current = sig;
+      try {
+        localStorage.removeItem(PROGRESS_DIRTY_KEY);
+      } catch {
+        // ignore
+      }
+
+      // Update summary stats on profiles (best effort)
+      supabase
+        .from('profiles')
+        .update({
+          questions_read: snapshot.readIds.length,
+          questions_attempted: attempted,
+          accuracy_pct: accuracy,
+          exams_taken: snapshot.examHistory.length,
+          last_active_at: nowIso,
+        })
+        .eq('id', userId)
+        .then(() => {});
+
+      setSyncStatus('synced');
+      return true;
+    } catch {
+      setSyncStatus('error');
+      return false;
+    }
+  }, []);
+
+  // --- Core Cloud Apply helper (for Realtime events & pull refreshes) ---
+  const applyRemoteRow = useCallback(
+    (userId: string, row: Record<string, unknown>, isInitial: boolean) => {
+      const remoteUpdatedAt = row.updated_at ? String(row.updated_at) : null;
+      const remoteProg = rowToProgress(row);
+      const remoteSig = progressSignature(remoteProg);
+
+      // Ignore stale / echo updates when already hydrated
+      if (!isInitial) {
+        if (pendingUploadRef.current) {
+          // Local edits are waiting to be pushed — skip clobbering them
+          return;
+        }
+        if (remoteSig === lastUploadedSigRef.current) {
+          if (remoteUpdatedAt) lastRemoteUpdatedAtRef.current = remoteUpdatedAt;
+          return;
+        }
+        if (
+          remoteUpdatedAt &&
+          lastRemoteUpdatedAtRef.current &&
+          new Date(remoteUpdatedAt).getTime() <= new Date(lastRemoteUpdatedAtRef.current).getTime()
+        ) {
+          return;
+        }
+      }
+
+      let storedOwner: string | null = null;
+      let isDirtyOffline = false;
+      try {
+        storedOwner = localStorage.getItem(PROGRESS_OWNER_KEY);
+        isDirtyOffline = localStorage.getItem(PROGRESS_DIRTY_KEY) === '1';
+      } catch {
+        // ignore
+      }
+
+      const localProg = progressRef.current;
+
+      if (isInitial) {
+        const sameOwner = storedOwner === userId;
+        const firstUpgradeWithLocal = !storedOwner && !isProgressEmpty(localProg);
+        const shouldMerge =
+          (sameOwner && isDirtyOffline && !isProgressEmpty(localProg)) ||
+          firstUpgradeWithLocal;
+        const nextProg = shouldMerge ? mergeProgressStates(localProg, remoteProg) : remoteProg;
+        const nextSig = progressSignature(nextProg);
+
+        suppressNextUploadRef.current = true;
+        lastUploadedSigRef.current = nextSig;
+        if (remoteUpdatedAt) lastRemoteUpdatedAtRef.current = remoteUpdatedAt;
+        try {
+          localStorage.setItem(PROGRESS_OWNER_KEY, userId);
+          if (!shouldMerge) localStorage.removeItem(PROGRESS_DIRTY_KEY);
+        } catch {
+          // ignore
+        }
+        hydratedUserIdRef.current = userId;
+        onHydrateRef.current?.(nextProg, 'replace');
+        setSyncStatus('synced');
+
+        // If local same-user progress had unsynced offline edits, push the merged state up immediately
+        if (shouldMerge && nextSig !== remoteSig) {
+          pushProgressToCloud(userId, nextProg);
+        }
+      } else {
+        // Live remote change from another device — replace cleanly so unreads/unbookmarks/deletes sync too!
+        suppressNextUploadRef.current = true;
+        lastUploadedSigRef.current = remoteSig;
+        if (remoteUpdatedAt) lastRemoteUpdatedAtRef.current = remoteUpdatedAt;
+        onHydrateRef.current?.(remoteProg, 'replace');
+        setSyncStatus('synced');
+      }
+    },
+    [pushProgressToCloud]
+  );
+
+  // --- Fetch latest progress from cloud ---
+  const pullProgressFromCloud = useCallback(
+    async (userId: string, isInitial: boolean) => {
+      if (!isSupabaseConfigured || !supabase) return;
+      try {
+        const { data: progRow, error } = await supabase
+          .from('user_progress')
+          .select('*')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (error) {
+          if (isInitial) {
+            hydratedUserIdRef.current = userId;
+          }
+          setSyncStatus('error');
+          return;
+        }
+
+        if (progRow) {
+          applyRemoteRow(userId, progRow as Record<string, unknown>, isInitial);
+        } else if (isInitial) {
+          // Brand-new account with no remote row yet
+          let storedOwner: string | null = null;
+          try {
+            storedOwner = localStorage.getItem(PROGRESS_OWNER_KEY);
+          } catch {
+            // ignore
+          }
+          const seed = storedOwner === userId || !storedOwner ? progressRef.current : normalizeRemoteProgress({});
+          if (storedOwner && storedOwner !== userId) {
+            suppressNextUploadRef.current = true;
+            onHydrateRef.current?.(seed, 'replace');
+          }
+          try {
+            localStorage.setItem(PROGRESS_OWNER_KEY, userId);
+          } catch {
+            // ignore
+          }
+          hydratedUserIdRef.current = userId;
+          await pushProgressToCloud(userId, seed);
+        }
+      } catch {
+        if (isInitial) hydratedUserIdRef.current = userId;
+        setSyncStatus('error');
+      }
+    },
+    [applyRemoteRow, pushProgressToCloud]
+  );
+
+  // --- Manual Sync Now (tap on sync icon) ---
+  const syncNow = useCallback(async () => {
+    const uid = activeUserIdRef.current;
+    if (!uid || !isSupabaseConfigured || !supabase) return;
+    if (pendingUploadRef.current) {
+      if (uploadTimerRef.current) {
+        window.clearTimeout(uploadTimerRef.current);
+        uploadTimerRef.current = null;
+      }
+      await pushProgressToCloud(uid, progressRef.current);
+    }
+    await pullProgressFromCloud(uid, false);
+  }, [pushProgressToCloud, pullProgressFromCloud]);
+
+  // --- Real Supabase Session Hydration ---
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
     let active = true;
@@ -266,12 +536,20 @@ export function useAuth(
       } | null
     ) => {
       if (!authUser) {
+        activeUserIdRef.current = null;
+        hydratedUserIdRef.current = null;
+        lastRemoteUpdatedAtRef.current = null;
+        lastUploadedSigRef.current = '';
         if (active) {
           setCurrentUser(null);
+          setIsRealtimeLive(false);
           setAuthLoading(false);
         }
         return;
       }
+
+      const alreadyLoadedSameUser = activeUserIdRef.current === authUser.id;
+      activeUserIdRef.current = authUser.id;
 
       // Immediately let the authenticated user into the homepage!
       const fallback = buildFallbackProfile(authUser);
@@ -287,12 +565,17 @@ export function useAuth(
           window.location.search.includes('code=') ||
           window.location.hash.includes('access_token=');
         if (hasOAuthParams) {
-          const cleanPath =
-            window.location.pathname === '/admin' ? '/admin' : '/';
+          const cleanPath = window.location.pathname === '/admin' ? '/admin' : '/';
           window.history.replaceState({}, '', cleanPath);
         }
       } catch {
         // ignore
+      }
+
+      // Avoid double-fetching when onAuthStateChange + getSession both fire on boot
+      if (!alreadyLoadedSameUser || hydratedUserIdRef.current !== authUser.id) {
+        setSyncStatus('syncing');
+        await pullProgressFromCloud(authUser.id, true);
       }
 
       // Hydrate profile from public.profiles (never block login if RLS/row is missing)
@@ -310,7 +593,6 @@ export function useAuth(
             refreshAdminData().catch(() => {});
           }
         } else if (!profileRow && !profileErr) {
-          // Row didn't exist yet (e.g. signed in before trigger ran) — try creating it
           await supabase!.from('profiles').upsert({
             id: authUser.id,
             full_name: fallback.fullName,
@@ -323,42 +605,22 @@ export function useAuth(
       } catch {
         // Keep fallback profile so user stays logged in smoothly
       }
-
-      // Hydrate cloud progress silently
-      try {
-        const { data: progRow } = await supabase!
-          .from('user_progress')
-          .select('*')
-          .eq('user_id', authUser.id)
-          .maybeSingle();
-        if (progRow && onHydrateProgress && active) {
-          onHydrateProgress({
-            answers: progRow.answers ?? {},
-            readIds: progRow.read_ids ?? [],
-            bookmarks: progRow.bookmarks ?? [],
-            notes: progRow.notes ?? {},
-            feedback: progRow.feedback ?? [],
-            examHistory: progRow.exam_history ?? [],
-          });
-        }
-      } catch {
-        // Ignore progress hydration error — local progress remains intact
-      }
     };
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED' && activeUserIdRef.current === session?.user?.id) {
+        return;
+      }
       loadSession(session?.user ?? null);
     });
 
     supabase.auth.getSession().then(({ data }) => {
-      // Only settle loading if we have a user OR there's no pending PKCE code exchange
       const pendingCode = window.location.search.includes('code=');
       if (data.session?.user || !pendingCode) {
         loadSession(data.session?.user ?? null);
       }
     });
 
-    // Safety timeout so loading spinner can never hang forever
     const fallbackTimer = window.setTimeout(() => {
       if (active) setAuthLoading(false);
     }, 5000);
@@ -368,21 +630,100 @@ export function useAuth(
       window.clearTimeout(fallbackTimer);
       sub.subscription.unsubscribe();
     };
-  }, [refreshAdminData, onHydrateProgress]);
+  }, [refreshAdminData, pullProgressFromCloud]);
 
-  // --- Auto-sync progress (debounced) when signed in ---
+  // --- REALTIME CROSS-DEVICE SUBSCRIPTION + Focus/Online/Polling Fallback ---
+  const currentUserId = currentUser?.id ?? null;
+  const isBlocked = currentUser?.status === 'blocked';
+
   useEffect(() => {
-    if (!currentUser || currentUser.status === 'blocked') return;
+    if (!isSupabaseConfigured || !supabase || !currentUserId || isBlocked) {
+      setIsRealtimeLive(false);
+      return;
+    }
+
+    let isSubscribed = false;
+
+    const channel = supabase
+      .channel(`user-progress-${currentUserId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'user_progress',
+          filter: `user_id=eq.${currentUserId}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            if (payload.new && typeof payload.new === 'object') {
+              applyRemoteRow(currentUserId, payload.new as Record<string, unknown>, false);
+            }
+          }
+        }
+      )
+      .subscribe((status) => {
+        isSubscribed = status === 'SUBSCRIBED';
+        setIsRealtimeLive(isSubscribed);
+      });
+
+    // Mobile/background tab resilience: pull fresh state whenever user returns to app or reconnects
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        pullProgressFromCloud(currentUserId, false);
+      } else if (document.visibilityState === 'hidden' && pendingUploadRef.current) {
+        if (uploadTimerRef.current) {
+          window.clearTimeout(uploadTimerRef.current);
+          uploadTimerRef.current = null;
+        }
+        pushProgressToCloud(currentUserId, progressRef.current);
+      }
+    };
+    const onFocus = () => pullProgressFromCloud(currentUserId, false);
+    const onOnline = () => {
+      if (pendingUploadRef.current) {
+        pushProgressToCloud(currentUserId, progressRef.current).then(() =>
+          pullProgressFromCloud(currentUserId, false)
+        );
+      } else {
+        pullProgressFromCloud(currentUserId, false);
+      }
+    };
+
+    // Fallback poll every 15s while visible IF Realtime WebSocket isn't subscribed yet
+    const pollTimer = window.setInterval(() => {
+      if (!isSubscribed && document.visibilityState === 'visible') {
+        pullProgressFromCloud(currentUserId, false);
+      }
+    }, 15000);
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
+
+    return () => {
+      window.clearInterval(pollTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
+      supabase!.removeChannel(channel);
+      setIsRealtimeLive(false);
+    };
+  }, [currentUserId, isBlocked, applyRemoteRow, pullProgressFromCloud, pushProgressToCloud]);
+
+  // --- Auto-sync local edits to cloud (fast 500ms debounce, zero echo, never before initial pull!) ---
+  useEffect(() => {
+    if (!currentUserId || isBlocked) return;
+
     const answeredList = Object.values(progress.answers);
     const attempted = answeredList.length;
     const correct = answeredList.filter((a) => a.isCorrect).length;
     const accuracy = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
 
     if (!isSupabaseConfigured || !supabase) {
-      // Update demo user's own progress stats locally
       setUsers((prev) => {
         const next = prev.map((u) =>
-          u.id === currentUser.id
+          u.id === currentUserId
             ? {
                 ...u,
                 questionsRead: progress.readIds.length,
@@ -403,33 +744,38 @@ export function useAuth(
       return;
     }
 
-    const timer = window.setTimeout(async () => {
-      setSyncStatus('syncing');
-      const { error } = await supabase!.from('user_progress').upsert({
-        user_id: currentUser.id,
-        answers: progress.answers,
-        read_ids: progress.readIds,
-        bookmarks: progress.bookmarks,
-        notes: progress.notes,
-        feedback: progress.feedback,
-        exam_history: progress.examHistory,
-        updated_at: new Date().toISOString(),
-      });
-      await supabase!
-        .from('profiles')
-        .update({
-          questions_read: progress.readIds.length,
-          questions_attempted: attempted,
-          accuracy_pct: accuracy,
-          exams_taken: progress.examHistory.length,
-          last_active_at: new Date().toISOString(),
-        })
-        .eq('id', currentUser.id);
-      setSyncStatus(error ? 'error' : 'synced');
-    }, 1200);
+    // CRITICAL GUARD: never upload before initial cloud hydration completes for this user!
+    if (hydratedUserIdRef.current !== currentUserId) return;
 
-    return () => window.clearTimeout(timer);
-  }, [progress, currentUser]);
+    if (suppressNextUploadRef.current) {
+      suppressNextUploadRef.current = false;
+      return;
+    }
+
+    const sig = progressSignature(progress);
+    if (sig === lastUploadedSigRef.current) return;
+
+    pendingUploadRef.current = true;
+    try {
+      localStorage.setItem(PROGRESS_DIRTY_KEY, '1');
+    } catch {
+      // ignore
+    }
+    setSyncStatus('syncing');
+
+    if (uploadTimerRef.current) window.clearTimeout(uploadTimerRef.current);
+    uploadTimerRef.current = window.setTimeout(() => {
+      uploadTimerRef.current = null;
+      pushProgressToCloud(currentUserId, progress);
+    }, 500);
+
+    return () => {
+      if (uploadTimerRef.current) {
+        window.clearTimeout(uploadTimerRef.current);
+        uploadTimerRef.current = null;
+      }
+    };
+  }, [progress, currentUserId, isBlocked, pushProgressToCloud]);
 
   // --- Auth Actions ---
   const signInWithGoogle = async (): Promise<{ error?: string }> => {
@@ -440,7 +786,6 @@ export function useAuth(
       });
       return error ? { error: error.message } : {};
     }
-    // Demo mode instant sign-in as Admin preview
     const admin = users.find((u) => u.role === 'admin') ?? SEED_DEMO_USERS[0];
     setCurrentUser(admin);
     localStorage.setItem(DEMO_SESSION_KEY, admin.id);
@@ -465,7 +810,6 @@ export function useAuth(
       });
       return error ? { error: error.message } : {};
     }
-    // Demo mode sign-in
     const existing = users.find((u) => u.email?.toLowerCase() === cleanEmail);
     if (!existing) {
       return { error: 'এই ইমেইলে কোনো ডেমো অ্যাকাউন্ট নেই — ‘নতুন অ্যাকাউন্ট’ ট্যাবে সাইন আপ করুন।' };
@@ -510,7 +854,6 @@ export function useAuth(
       }
       return {};
     }
-    // Demo mode sign-up
     const exists = users.some((u) => u.email?.toLowerCase() === cleanEmail);
     if (exists) {
       return { error: 'এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা হয়েছে—লগইন করুন।' };
@@ -538,11 +881,29 @@ export function useAuth(
   };
 
   const signOut = async () => {
+    // Flush any unsaved progress before signing out
+    const uid = activeUserIdRef.current;
+    if (uid && pendingUploadRef.current && isSupabaseConfigured && supabase) {
+      if (uploadTimerRef.current) {
+        window.clearTimeout(uploadTimerRef.current);
+        uploadTimerRef.current = null;
+      }
+      await pushProgressToCloud(uid, progressRef.current);
+    }
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut();
     }
+    activeUserIdRef.current = null;
+    hydratedUserIdRef.current = null;
+    lastRemoteUpdatedAtRef.current = null;
+    lastUploadedSigRef.current = '';
     localStorage.removeItem(DEMO_SESSION_KEY);
+    localStorage.removeItem(PROGRESS_OWNER_KEY);
+    localStorage.removeItem(PROGRESS_DIRTY_KEY);
+    onClearRef.current?.();
     setCurrentUser(null);
+    setIsRealtimeLive(false);
+    setSyncStatus('idle');
   };
 
   // --- Admin CRUD Actions ---
@@ -638,6 +999,8 @@ export function useAuth(
     authLoading,
     authError,
     syncStatus,
+    isRealtimeLive,
+    syncNow,
     users,
     invitations,
     signInWithGoogle,

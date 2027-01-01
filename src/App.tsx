@@ -61,7 +61,7 @@ export default function App() {
     resetProgress,
   } = useProgress();
 
-  const auth = useAuth(progress, hydrateProgress);
+  const auth = useAuth(progress, hydrateProgress, resetProgress);
 
   const {
     manifest,
@@ -292,6 +292,8 @@ export default function App() {
         feedbackCount={progress.feedback.length}
         currentUser={auth.currentUser}
         syncStatus={auth.syncStatus}
+        isRealtimeLive={auth.isRealtimeLive}
+        onSyncNow={auth.syncNow}
         onOpenAuth={() => setAuthOpen(true)}
         onSignOut={auth.signOut}
         onOpenAdmin={() => navigateTab('admin')}
