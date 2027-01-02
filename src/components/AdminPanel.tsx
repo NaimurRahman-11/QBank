@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Shield,
   Users,
@@ -70,6 +70,21 @@ export function AdminPanel({
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<AppUserProfile | null>(null);
   const [confirmDeleteInvite, setConfirmDeleteInvite] = useState<UserInvitation | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Always load fresh user + live progress data when an admin opens the panel
+  useEffect(() => {
+    if (!isSupabaseConfigured || currentUser?.role !== 'admin') return;
+    let active = true;
+    setRefreshing(true);
+    Promise.resolve(onRefresh())
+      .catch(() => {})
+      .finally(() => {
+        if (active) setRefreshing(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isSupabaseConfigured, currentUser?.role, onRefresh]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();

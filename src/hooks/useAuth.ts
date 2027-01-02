@@ -244,13 +244,73 @@ export function useAuth(
     createdAt: String(row.created_at ?? new Date().toISOString()),
   });
 
+  const summarizeProgressRow = (row: Record<string, unknown>) => {
+    const rawAnswers =
+      row.answers && typeof row.answers === 'object' && !Array.isArray(row.answers)
+        ? (row.answers as Record<string, { isCorrect?: boolean }>)
+        : {};
+    const rawReadIds = Array.isArray(row.read_ids)
+      ? row.read_ids.filter((id): id is string => typeof id === 'string')
+      : [];
+    const rawHistory = Array.isArray(row.exam_history) ? row.exam_history : [];
+    const answerKeys = Object.keys(rawAnswers);
+    const readSet = new Set<string>([...rawReadIds, ...answerKeys]);
+    const attempted = answerKeys.length;
+    const correct = Object.values(rawAnswers).filter((a) => Boolean(a?.isCorrect)).length;
+    const accuracyPct = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
+    return {
+      questionsRead: readSet.size,
+      questionsAttempted: attempted,
+      accuracyPct,
+      examsTaken: rawHistory.length,
+      lastActiveAt: row.updated_at ? String(row.updated_at) : null,
+    };
+  };
+
   const refreshAdminData = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) return;
-    const [{ data: profs }, { data: invs }] = await Promise.all([
+    const [
+      { data: profs, error: profErr },
+      { data: invs, error: invErr },
+      { data: progs, error: progErr },
+    ] = await Promise.all([
       supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       supabase.from('user_invitations').select('*').order('created_at', { ascending: false }),
+      supabase.from('user_progress').select('user_id, answers, read_ids, exam_history, updated_at'),
     ]);
-    if (profs) setUsers(profs.map(mapRowToProfile));
+
+    if (profErr) console.warn('[ProshnoLab Admin] profiles fetch failed:', profErr.code, profErr.message);
+    if (invErr) console.warn('[ProshnoLab Admin] invitations fetch failed:', invErr.code, invErr.message);
+    if (progErr) console.warn('[ProshnoLab Admin] user_progress fetch failed:', progErr.code, progErr.message);
+
+    const progressByUser = new Map<
+      string,
+      ReturnType<typeof summarizeProgressRow>
+    >();
+    if (progs) {
+      for (const row of progs as Record<string, unknown>[]) {
+        const uid = row.user_id ? String(row.user_id) : '';
+        if (uid) progressByUser.set(uid, summarizeProgressRow(row));
+      }
+    }
+
+    if (profs) {
+      setUsers(
+        profs.map((row) => {
+          const base = mapRowToProfile(row);
+          const live = progressByUser.get(base.id);
+          if (!live) return base;
+          return {
+            ...base,
+            questionsRead: live.questionsRead,
+            questionsAttempted: live.questionsAttempted,
+            accuracyPct: live.accuracyPct,
+            examsTaken: live.examsTaken,
+            lastActiveAt: live.lastActiveAt ?? base.lastActiveAt,
+          };
+        })
+      );
+    }
     if (invs) {
       setInvitations(
         invs.map((r: Record<string, unknown>) => ({
@@ -314,18 +374,45 @@ export function useAuth(
         // ignore
       }
 
-      // Update summary stats on profiles (best effort)
+      // Update summary stats on profiles (best effort — admin panel also reads live user_progress directly)
+      const readSetCount = new Set<string>([
+        ...snapshot.readIds,
+        ...Object.keys(snapshot.answers),
+      ]).size;
       supabase
         .from('profiles')
         .update({
-          questions_read: snapshot.readIds.length,
+          questions_read: readSetCount,
           questions_attempted: attempted,
           accuracy_pct: accuracy,
           exams_taken: snapshot.examHistory.length,
           last_active_at: nowIso,
         })
         .eq('id', userId)
-        .then(() => {});
+        .then(({ error: profUpdateErr }) => {
+          if (profUpdateErr) {
+            console.warn(
+              '[ProshnoLab Sync] Profile summary update failed:',
+              profUpdateErr.code,
+              profUpdateErr.message
+            );
+          }
+        });
+
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === userId
+            ? {
+                ...u,
+                questionsRead: readSetCount,
+                questionsAttempted: attempted,
+                accuracyPct: accuracy,
+                examsTaken: snapshot.examHistory.length,
+                lastActiveAt: nowIso,
+              }
+            : u
+        )
+      );
 
       setSyncStatus('synced');
       return true;
