@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2027-01-02T11:47:04.963Z",
+  "generatedAt": "2027-01-02T12:01:24.407Z",
   "totalEditions": 37,
   "totalQuestions": 5010,
-  "totalWithExplanation": 3660,
+  "totalWithExplanation": 4006,
   "totalRepeatedQuestions": 220,
   "missingEditions": [
     16,
@@ -750,8 +750,8 @@
       "cancelledCount": 12,
       "avgCorrectPct": 53,
       "repeatCount": 17,
-      "withExplanationCount": 26,
-      "analysisLevel": "smart",
+      "withExplanationCount": 200,
+      "analysisLevel": "curated",
       "pdfUrl": "https://web.livemcq.app/uploads/26th_bcs_question_solution_pdf_f08170103d.pdf",
       "subjectCounts": {
         "english": 41,
@@ -775,8 +775,8 @@
       "cancelledCount": 2,
       "avgCorrectPct": 63,
       "repeatCount": 8,
-      "withExplanationCount": 16,
-      "analysisLevel": "smart",
+      "withExplanationCount": 100,
+      "analysisLevel": "curated",
       "pdfUrl": "https://web.livemcq.app/uploads/28th_bcs_question_solution_pdf_655f0d93b5.pdf",
       "subjectCounts": {
         "bangla": 20,
@@ -799,8 +799,8 @@
       "cancelledCount": 3,
       "avgCorrectPct": 70,
       "repeatCount": 4,
-      "withExplanationCount": 12,
-      "analysisLevel": "smart",
+      "withExplanationCount": 100,
+      "analysisLevel": "curated",
       "pdfUrl": "https://web.livemcq.app/uploads/29th_bcs_question_solution_pdf_fc7a4dda1f.pdf",
       "subjectCounts": {
         "math": 6,
