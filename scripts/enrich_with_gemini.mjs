@@ -38,13 +38,24 @@ const getOpt = (name, def) => {
 
 const DRY_RUN = getFlag('dry-run');
 const APPLY_ONLY = getFlag('apply-only');
+const STATUS_ONLY = getFlag('status');
 const FORCE = getFlag('force');
 const REPEATS_ONLY = getFlag('repeats-only');
-const MODEL = getOpt('model', process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
+const PRIMARY_MODEL = getOpt('model', process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
+const FALLBACK_MODELS = getOpt(
+  'models',
+  process.env.GEMINI_MODELS || `${PRIMARY_MODEL},gemini-3.1-flash-lite,gemini-3.5-flash,gemini-2.5-flash-lite`
+)
+  .split(',')
+  .map((m) => m.trim())
+  .filter(Boolean);
+const MODEL_CHAIN = [...new Set([PRIMARY_MODEL, ...FALLBACK_MODELS])];
+const MODEL = MODEL_CHAIN[0];
 const BATCH_SIZE = Math.max(1, Math.min(10, Number(getOpt('batch', '6'))));
 const CONCURRENCY = Math.max(1, Math.min(4, Number(getOpt('concurrency', '1'))));
-const DELAY_MS = Math.max(0, Number(getOpt('delay', '4500')));
+const DELAY_MS = Math.max(0, Number(getOpt('delay', '5000')));
 const LIMIT = Number(getOpt('limit', '0'));
+const TIMEOUT_MS = Math.max(15000, Number(getOpt('timeout', '45000')));
 const EDITION_FILTER = getOpt('edition', '')
   ? new Set([Number(getOpt('edition', ''))])
   : getOpt('editions', '')
@@ -240,8 +251,16 @@ function shortApiError(errBodyText) {
   }
 }
 
-async function callGemini(batch, attempt = 1) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+// Track models that are permanently unavailable (404) or daily-exhausted (PerDay 429) in this run
+const disabledModels = new Set();
+const modelCooldownUntil = new Map();
+
+function pickAvailableModels() {
+  return MODEL_CHAIN.filter((m) => !disabledModels.has(m));
+}
+
+async function callSingleModel(modelName, batch, parseAttempt = 1) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
   const body = {
     contents: [{ role: 'user', parts: [{ text: buildPrompt(batch) }] }],
     generationConfig: {
@@ -251,55 +270,125 @@ async function callGemini(batch, attempt = 1) {
     },
   };
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': API_KEY,
-    },
-    body: JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': API_KEY,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (netErr) {
+    return { ok: false, kind: 'transient', status: 0, waitMs: 6000, message: netErr?.message || 'network timeout' };
+  }
 
-  if (res.status === 429 || res.status === 503 || res.status === 500) {
+  if (res.status === 404) {
     const errText = await res.text().catch(() => '');
-    if (res.status === 429 && isDailyQuotaExhausted(errText)) {
-      throw new QuotaExhaustedError(
-        `Daily Gemini quota reached (HTTP 429): ${shortApiError(errText)}`
-      );
+    disabledModels.add(modelName);
+    return { ok: false, kind: 'disabled', status: 404, waitMs: 0, message: shortApiError(errText) || 'model not found' };
+  }
+
+  if (res.status === 429) {
+    const errText = await res.text().catch(() => '');
+    if (isDailyQuotaExhausted(errText)) {
+      disabledModels.add(modelName);
+      return { ok: false, kind: 'daily_quota', status: 429, waitMs: 0, message: shortApiError(errText) };
     }
-    const maxAttempts = res.status === 429 ? 6 : 5;
-    if (attempt >= maxAttempts) {
-      throw new Error(
-        `Gemini API HTTP ${res.status} after ${attempt} attempts${errText ? `: ${shortApiError(errText)}` : ''}`
-      );
-    }
-    const waitMs = parseRetryDelayMs(res, errText, attempt);
-    const reason = res.status === 429 ? 'rate limit' : 'server busy';
-    console.warn(
-      `  [retry ${attempt}/${maxAttempts}] HTTP ${res.status} (${reason}) — waiting ${Math.round(waitMs / 1000)}s...`
-    );
-    await new Promise((r) => setTimeout(r, waitMs));
-    return callGemini(batch, attempt + 1);
+    const waitMs = parseRetryDelayMs(res, errText, 1);
+    modelCooldownUntil.set(modelName, Date.now() + waitMs);
+    return { ok: false, kind: 'rate_limit', status: 429, waitMs, message: shortApiError(errText) || 'rate limited' };
+  }
+
+  if (res.status === 503 || res.status === 500 || res.status === 502 || res.status === 504) {
+    const errText = await res.text().catch(() => '');
+    const waitMs = 15000 + Math.floor(Math.random() * 2000);
+    modelCooldownUntil.set(modelName, Date.now() + waitMs);
+    return { ok: false, kind: 'transient', status: res.status, waitMs, message: shortApiError(errText) || 'server busy' };
   }
 
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 300)}`);
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Gemini API HTTP ${res.status} (${modelName}): ${shortApiError(errText)}`);
   }
 
   const json = await res.json();
   const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) throw new Error('Empty Gemini response candidate');
-  try {
-    return JSON.parse(rawText);
-  } catch (parseErr) {
-    if (attempt < 3) {
-      console.warn(`  [retry ${attempt}] Malformed JSON (${parseErr.message.slice(0, 60)}) — retrying...`);
-      await new Promise((r) => setTimeout(r, 1200 * attempt));
-      return callGemini(batch, attempt + 1);
-    }
-    throw parseErr;
+  if (!rawText) {
+    return { ok: false, kind: 'bad_json', status: 200, waitMs: 1500, message: 'Empty Gemini response candidate' };
   }
+  try {
+    return { ok: true, data: JSON.parse(rawText), model: modelName };
+  } catch (parseErr) {
+    if (parseAttempt < 2) {
+      await new Promise((r) => setTimeout(r, 1200));
+      return callSingleModel(modelName, batch, parseAttempt + 1);
+    }
+    return { ok: false, kind: 'bad_json', status: 200, waitMs: 1000, message: parseErr.message.slice(0, 80) };
+  }
+}
+
+async function callGemini(batch) {
+  let round = 0;
+  const maxRounds = 3;
+  let lastErr = 'all models failed';
+
+  while (round < maxRounds) {
+    const available = pickAvailableModels();
+    if (available.length === 0) {
+      throw new QuotaExhaustedError(
+        `All configured Gemini models hit daily quota or are unavailable (${MODEL_CHAIN.join(', ')})`
+      );
+    }
+
+    // Prefer models that aren't currently cooling down
+    const now = Date.now();
+    const ready = available.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
+    const ordered = ready.length > 0 ? ready : [...available].sort((a, b) => (modelCooldownUntil.get(a) || 0) - (modelCooldownUntil.get(b) || 0));
+
+    let shortestWait = 60000;
+    for (const modelName of ordered) {
+      const waitLeft = (modelCooldownUntil.get(modelName) || 0) - Date.now();
+      if (waitLeft > 0 && ready.length === 0) {
+        shortestWait = Math.min(shortestWait, waitLeft);
+        continue;
+      }
+      const res = await callSingleModel(modelName, batch);
+      if (res.ok) return res;
+      lastErr = `${modelName} HTTP ${res.status}: ${res.message}`;
+      if (res.kind === 'disabled') {
+        console.warn(`  [model disabled] ${modelName} (404 unavailable) — falling back...`);
+        continue;
+      }
+      if (res.kind === 'daily_quota') {
+        console.warn(`  [model quota] ${modelName} daily quota hit — switching model...`);
+        continue;
+      }
+      if (res.kind === 'bad_json') {
+        const err = new Error(lastErr);
+        err.code = 'BAD_JSON';
+        throw err;
+      }
+      shortestWait = Math.min(shortestWait, res.waitMs || 15000);
+      console.warn(`  [${modelName}] HTTP ${res.status || 'ERR'} (${res.kind}) — trying next model...`);
+    }
+
+    if (pickAvailableModels().length === 0) {
+      throw new QuotaExhaustedError(
+        `All configured Gemini models hit daily quota or are unavailable (${MODEL_CHAIN.join(', ')})`
+      );
+    }
+    round++;
+    if (round < maxRounds) {
+      const waitMs = Math.min(65000, Math.max(8000, shortestWait + 1000));
+      console.warn(`  [cooldown ${round}/${maxRounds - 1}] All models busy — waiting ${Math.round(waitMs / 1000)}s...`);
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+  }
+
+  throw new Error(lastErr);
 }
 
 function applyOverridesToPublicData(manifest, overrides) {
@@ -372,6 +461,38 @@ async function main() {
     return;
   }
 
+  if (STATUS_ONLY) {
+    const byEd = [];
+    const bySubj = {};
+    let total = 0;
+    let curated = 0;
+    for (const ed of manifest.editions) {
+      const qs = loadJson(path.join(DATA_DIR, `bcs-${ed.number}.json`), []);
+      let c = 0;
+      for (const q of qs) {
+        total++;
+        const isCur = q.analysisDepth === 'curated' || Boolean(overrides[q.id]);
+        if (isCur) { c++; curated++; }
+        bySubj[q.subject] = bySubj[q.subject] || { done: 0, total: 0 };
+        bySubj[q.subject].total++;
+        if (isCur) bySubj[q.subject].done++;
+      }
+      byEd.push({ ed: ed.number, done: c, total: qs.length, left: qs.length - c });
+    }
+    const pct = total ? ((curated / total) * 100).toFixed(1) : '0.0';
+    console.log(`\nCurated: ${curated}/${total} (${pct}%) | Left: ${total - curated}`);
+    console.log(`Completed editions: ${byEd.filter((x) => x.left === 0).sort((a, b) => b.ed - a.ed).map((x) => `${x.ed}th`).join(', ') || 'none'}`);
+    console.log('\nBy subject:');
+    for (const [s, v] of Object.entries(bySubj).sort((a, b) => (b[1].total - b[1].done) - (a[1].total - a[1].done))) {
+      console.log(`  ${s.padEnd(14)} ${String(v.done).padStart(4)}/${String(v.total).padStart(4)} (left: ${v.total - v.done})`);
+    }
+    console.log('\nIncomplete editions (newest first):');
+    for (const e of byEd.sort((a, b) => b.ed - a.ed).filter((x) => x.left > 0)) {
+      console.log(`  ${String(e.ed).padStart(2)}th BCS: ${String(e.done).padStart(3)}/${String(e.total).padStart(3)} (left: ${e.left})`);
+    }
+    return;
+  }
+
   // Gather candidate questions
   const candidates = [];
   for (const ed of manifest.editions) {
@@ -400,7 +521,7 @@ async function main() {
   }
 
   console.log(
-    `Plan: ${target.length} questions in ${batches.length} batches (batch=${BATCH_SIZE}, concurrency=${CONCURRENCY}, delay=${DELAY_MS}ms, model=${MODEL})`
+    `Plan: ${target.length} questions in ${batches.length} batches (batch=${BATCH_SIZE}, concurrency=${CONCURRENCY}, delay=${DELAY_MS}ms, models=${MODEL_CHAIN.join(' -> ')})`
   );
 
   if (DRY_RUN) {
@@ -413,71 +534,111 @@ async function main() {
     console.error('Set it first in PowerShell:');
     console.error('  $env:GEMINI_API_KEY="YOUR_GEMINI_API_KEY"');
     console.error('Then run e.g.:');
-    console.error('  node scripts/enrich_with_gemini.mjs --edition=50 --limit=12\n');
+    console.error('  node scripts/enrich_with_gemini.mjs --edition=41\n');
     process.exit(1);
   }
 
   let completedBatches = 0;
   let savedCount = 0;
   let failedCount = 0;
-  let nextIdx = 0;
   let stopForQuota = false;
+  let interrupted = false;
+  let adaptiveDelay = DELAY_MS;
+  const totalPlanned = batches.length;
+  const queue = batches.map((items, i) => ({ items, pass: 1, origIdx: i + 1 }));
 
-  async function worker() {
-    while (nextIdx < batches.length && !stopForQuota) {
-      const idx = nextIdx++;
-      const batch = batches[idx];
-      const label = batch.map((q) => q.id).join(', ');
-      try {
-        const result = await callGemini(batch);
-        let batchOk = 0;
-        for (const q of batch) {
-          const entry = result[q.id];
-          const err = validateEntry(entry, q);
-          if (err) {
+  const onSigint = () => {
+    if (interrupted) process.exit(130);
+    interrupted = true;
+    console.warn('\n[Ctrl+C] Stopping gracefully after current call and applying saved overrides...');
+  };
+  process.on('SIGINT', onSigint);
+
+  async function processQueueItem(item) {
+    const { items: batch, pass } = item;
+    const label = batch.map((q) => q.id).join(', ');
+    try {
+      const { data: result, model: usedModel } = await callGemini(batch);
+      let batchOk = 0;
+      for (const q of batch) {
+        const entry = result[q.id];
+        const err = validateEntry(entry, q);
+        if (err) {
+          if (batch.length > 1) {
+            queue.push({ items: [q], pass: pass + 1, origIdx: item.origIdx });
+            console.warn(`  [re-queue ${q.id}] validation failed (${err}) — will retry solo`);
+          } else {
             console.warn(`  [skip ${q.id}] validation failed: ${err}`);
             failedCount++;
-            continue;
           }
-          overrides[q.id] = {
-            analysisDepth: 'curated',
-            explanation: entry.explanation.trim(),
-            ...(entry.shortcut ? { shortcut: String(entry.shortcut).trim() } : {}),
-            ...(entry.questionAnalysis
-              ? { questionAnalysis: String(entry.questionAnalysis).trim() }
-              : {}),
-            options: entry.options,
-          };
-          batchOk++;
-          savedCount++;
+          continue;
         }
-        completedBatches++;
-        saveJsonAtomic(OVERRIDES_PATH, overrides);
-        console.log(
-          `[${completedBatches}/${batches.length}] Saved ${batchOk}/${batch.length} (${label}) | Total overrides: ${Object.keys(overrides).length}`
-        );
-      } catch (e) {
-        if (e instanceof QuotaExhaustedError) {
-          stopForQuota = true;
-          console.error(`\n[STOP] ${e.message}`);
-          console.error(
-            'Stopping cleanly so progress is preserved. Resume after your daily quota resets (progress is saved automatically).\n'
-          );
-          break;
-        }
-        failedCount += batch.length;
-        completedBatches++;
-        console.error(`[${completedBatches}/${batches.length}] Batch failed (${label}): ${e.message}`);
+        overrides[q.id] = {
+          analysisDepth: 'curated',
+          explanation: entry.explanation.trim(),
+          ...(entry.shortcut ? { shortcut: String(entry.shortcut).trim() } : {}),
+          ...(entry.questionAnalysis
+            ? { questionAnalysis: String(entry.questionAnalysis).trim() }
+            : {}),
+          options: entry.options,
+        };
+        batchOk++;
+        savedCount++;
       }
-      if (DELAY_MS > 0 && nextIdx < batches.length && !stopForQuota) {
-        await new Promise((r) => setTimeout(r, DELAY_MS));
+      if (pass === 1) completedBatches++;
+      saveJsonAtomic(OVERRIDES_PATH, overrides);
+      // Gradually relax adaptive delay back down toward baseline after success
+      adaptiveDelay = Math.max(DELAY_MS, Math.round(adaptiveDelay * 0.85));
+      console.log(
+        `[${Math.min(completedBatches, totalPlanned)}/${totalPlanned}${pass > 1 ? ' retry' : ''}] Saved ${batchOk}/${batch.length} via ${usedModel} (${label}) | Total overrides: ${Object.keys(overrides).length}`
+      );
+    } catch (e) {
+      if (e instanceof QuotaExhaustedError) {
+        stopForQuota = true;
+        console.error(`\n[STOP] ${e.message}`);
+        console.error(
+          'Stopping cleanly — all progress is saved & applied automatically. Resume after quota resets.\n'
+        );
+        return;
+      }
+      // Auto-split on bad JSON so one weird question never fails the whole batch
+      if (e.code === 'BAD_JSON' && batch.length > 1) {
+        const mid = Math.ceil(batch.length / 2);
+        console.warn(`  [auto-split] JSON error on (${label}) — splitting into ${mid} + ${batch.length - mid}`);
+        queue.push({ items: batch.slice(0, mid), pass: pass + 1, origIdx: item.origIdx });
+        queue.push({ items: batch.slice(mid), pass: pass + 1, origIdx: item.origIdx });
+        return;
+      }
+      // Re-queue transient server failures once for an automatic second pass
+      if (pass === 1 && !interrupted) {
+        adaptiveDelay = Math.min(20000, Math.max(adaptiveDelay + 2500, 8000));
+        console.warn(`  [re-queue] (${label}) temporarily failed (${e.message}) — retrying at end (delay=${adaptiveDelay}ms)`);
+        queue.push({ items: batch, pass: 2, origIdx: item.origIdx });
+        return;
+      }
+      failedCount += batch.length;
+      if (pass === 1) completedBatches++;
+      console.error(`[FAIL] (${label}): ${e.message}`);
+    }
+  }
+
+  async function worker() {
+    while (queue.length > 0 && !stopForQuota && !interrupted) {
+      const item = queue.shift();
+      if (!item) break;
+      await processQueueItem(item);
+      if (adaptiveDelay > 0 && queue.length > 0 && !stopForQuota && !interrupted) {
+        await new Promise((r) => setTimeout(r, adaptiveDelay));
       }
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(1, batches.length)) }, worker));
+  process.off('SIGINT', onSigint);
 
-  console.log(`\nFinished API run -> saved: ${savedCount} | skipped/failed: ${failedCount}${stopForQuota ? ' (paused: daily quota exhausted)' : ''}`);
+  console.log(
+    `\nFinished API run -> saved: ${savedCount} | skipped/failed: ${failedCount}${stopForQuota ? ' (paused: daily quota exhausted)' : interrupted ? ' (paused: interrupted)' : ''}`
+  );
   if (savedCount > 0) {
     applyOverridesToPublicData(manifest, overrides);
     console.log('\nNext step: run `npm run build`, then commit/push & deploy with `vercel --prod --yes`.');
