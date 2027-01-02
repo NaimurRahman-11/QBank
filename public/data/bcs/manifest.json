@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2027-01-02T13:11:01.413Z",
+  "generatedAt": "2027-01-02T13:14:02.911Z",
   "totalEditions": 37,
   "totalQuestions": 5010,
-  "totalWithExplanation": 4957,
+  "totalWithExplanation": 5010,
   "totalRepeatedQuestions": 220,
   "missingEditions": [
     16,
@@ -543,15 +543,15 @@
       "cancelledCount": 3,
       "avgCorrectPct": 15,
       "repeatCount": 9,
-      "withExplanationCount": 47,
-      "analysisLevel": "smart",
+      "withExplanationCount": 99,
+      "analysisLevel": "curated",
       "pdfUrl": null,
       "subjectCounts": {
-        "bangla": 19,
+        "bangla": 20,
         "english": 18,
         "computer": 2,
         "bangladesh": 22,
-        "international": 23,
+        "international": 22,
         "science": 6,
         "math": 8,
         "geography": 1
@@ -592,8 +592,8 @@
       "cancelledCount": 3,
       "avgCorrectPct": 51,
       "repeatCount": 3,
-      "withExplanationCount": 99,
-      "analysisLevel": "full",
+      "withExplanationCount": 100,
+      "analysisLevel": "curated",
       "pdfUrl": "https://web.livemcq.app/uploads/17th_bcs_question_solution_pdf_8fe1889525.pdf",
       "subjectCounts": {
         "bangla": 17,
