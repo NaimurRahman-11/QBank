@@ -18,6 +18,62 @@ import type {
 } from '../types/question';
 import { SUBJECTS, SUBJECT_MAP, toBanglaDigits } from '../data/exams';
 
+// Serialized study order: Literature first, then Grammar (for both Bangla & English)
+const CHAPTER_SUBGROUPS: Partial<
+  Record<
+    SubjectKey,
+    { label: string; isEn?: boolean; topics: string[] }[]
+  >
+> = {
+  bangla: [
+    {
+      label: 'বাংলা সাহিত্য (Literature)',
+      topics: [
+        'চর্যাপদ ও প্রাচীন যুগ',
+        'মধ্যযুগ ও মঙ্গলকাব্য',
+        'রবীন্দ্রনাথ ঠাকুর',
+        'কাজী নজরুল ইসলাম',
+        'আধুনিক বাংলা সাহিত্য ও লেখক',
+      ],
+    },
+    {
+      label: 'বাংলা ব্যাকরণ ও ভাষা (Grammar)',
+      topics: [
+        'শব্দভান্ডার ও ধ্বনিতত্ত্ব',
+        'বানান ও বাক্য শুদ্ধি',
+        'সন্ধি বিচ্ছেদ',
+        'উপসর্গ, প্রত্যয় ও ধাতু',
+        'সমাস',
+        'কারক ও বিভক্তি',
+        'বাংলা ব্যাকরণ ও বাক্যতত্ত্ব',
+        'বাগধারা, প্রবাদ ও এককথায় প্রকাশ',
+      ],
+    },
+  ],
+  english: [
+    {
+      label: 'English Literature',
+      isEn: true,
+      topics: ['English Literature'],
+    },
+    {
+      label: 'English Language & Grammar',
+      isEn: true,
+      topics: [
+        'Parts of Speech',
+        'Tense & Conditionals',
+        'Voice & Narration',
+        'Prepositions',
+        'Grammar & Usage',
+        'Sentence Correction',
+        'Spelling',
+        'Synonyms & Antonyms',
+        'Idioms & Phrases',
+      ],
+    },
+  ],
+};
+
 interface ChaptersViewProps {
   globalChapters: GlobalChapterEntry[];
   editionQuestions: Question[];
@@ -349,8 +405,8 @@ export function ChaptersView({
                 {/* Chapters Inside Subject */}
                 {isOpen && (
                   <div className="animate-panel-reveal border-t border-slate-100 bg-slate-50/50 p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900/30">
-                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                      {items.map((c) => {
+                    {(() => {
+                      const renderCard = (c: GlobalChapterEntry) => {
                         const firstEd = c.editions[0];
                         const lastEd = c.editions[c.editions.length - 1];
                         const readCount = c.questionIds
@@ -437,8 +493,62 @@ export function ChaptersView({
                             </div>
                           </button>
                         );
-                      })}
-                    </div>
+                      };
+
+                      const subgroups = CHAPTER_SUBGROUPS[meta.key];
+                      if (!subgroups) {
+                        return <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{items.map(renderCard)}</div>;
+                      }
+
+                      const byTopic = new Map(items.map((it) => [it.topic, it]));
+                      const placed = new Set<string>();
+                      const renderedGroups = subgroups
+                        .map((g) => {
+                          const groupItems = g.topics
+                            .map((t) => byTopic.get(t))
+                            .filter((x): x is GlobalChapterEntry => Boolean(x));
+                          for (const gi of groupItems) placed.add(gi.topic);
+                          return { ...g, groupItems };
+                        })
+                        .filter((g) => g.groupItems.length > 0);
+
+                      const leftovers = items.filter((it) => !placed.has(it.topic));
+                      if (leftovers.length > 0) {
+                        renderedGroups.push({
+                          label: meta.key === 'english' ? 'Other Topics' : 'অন্যান্য অধ্যায়',
+                          isEn: meta.key === 'english',
+                          topics: leftovers.map((x) => x.topic),
+                          groupItems: leftovers,
+                        });
+                      }
+
+                      return (
+                        <div className="space-y-4">
+                          {renderedGroups.map((g) => {
+                            const gTotal = g.groupItems.reduce((s, c) => s + c.totalCount, 0);
+                            return (
+                              <div key={g.label} className="space-y-2">
+                                <div className="flex items-center justify-between gap-2 px-0.5">
+                                  <h3
+                                    className={`text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300 ${
+                                      g.isEn ? 'font-en' : ''
+                                    }`}
+                                  >
+                                    {g.label}
+                                  </h3>
+                                  <span className="bn-num rounded-full bg-slate-200/70 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                    {toBanglaDigits(g.groupItems.length)}টি অধ্যায় • {toBanglaDigits(gTotal)}টি প্রশ্ন
+                                  </span>
+                                </div>
+                                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                                  {g.groupItems.map(renderCard)}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
